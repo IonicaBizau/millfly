@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Millfly</title>
+<meta name="description" content="Design, make toolpaths and run your GRBL CNC router from the browser. V-carving, pockets, cut-outs and 3D.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header id="top">
+  <h1>Millfly</h1>
+  <div id="files"></div>
+  <nav id="tabs" role="tablist" aria-label="Steps"></nav>
+  <span class="sp"></span>
+  <button id="conn" type="button"></button>
+  <button id="more" class="ib" type="button" title="Settings" aria-label="Settings"></button>
+</header>
+<main>
+  <nav id="rail" aria-label="Tools"></nav>
+  <div id="stage">
+    <canvas id="c2" aria-label="Drawing sheet"></canvas>
+    <canvas id="c3" aria-label="3D preview"></canvas>
+    <div id="mode"></div>
+  </div>
+  <aside id="panel" aria-label="Properties"></aside>
+</main>
+<footer id="bar"></footer>
+<div id="toasts"></div>
+<noscript>Millfly needs JavaScript.</noscript>
+</body>
+</html>
