@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Grbl } from '../web/js/grbl/controller.js';
 import { VirtualPort } from '../web/js/grbl/ports.js';
@@ -9,7 +9,9 @@ const until = async (f, ms = 9000) => { const t = Date.now(); while (!f()) { if 
 const setup = async (o) => { const g = new Grbl(), p = new VirtualPort({ speed: 20, ...o }), t = new SelfTest(g), sent = []; g.listen('log', (l, d) => { if (d === 'out') sent.push(l); }); await g.connect(p); return { g, p, t, sent }; };
 const near = (a, b, e = 0.02) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < e, `${a} want ${b}`));
 
-test('machine test: connection, settings, motors, fast moves and homing', { concurrency: true }, async () => {
+// These wait on a practice machine in real time, so they run side by side.
+describe('machine test', { concurrency: true }, () => {
+test('machine test: connection, settings, motors, fast moves and homing', async () => {
   const { g, p, t } = await setup(); const start = p.m.slice();
   await t.run('link'); assert.equal(t.results.link.s, 'ok', t.results.link.t);
   await t.run('settings'); assert.equal(t.results.settings.s, 'ok', JSON.stringify(t.review));
@@ -22,14 +24,14 @@ test('machine test: connection, settings, motors, fast moves and homing', { conc
   await t.run('x'); assert.equal(t.ask.dir, -1); near(p.m, [-1, -1, -1]);
   await g.disconnect();
 });
-test('machine test: pause is checked by position', { concurrency: true }, async () => {
+test('machine test: pause is checked by position', async () => {
   const { g, p, t } = await setup({ speed: 2 }); const start = p.m.slice();
   await t.run('pause'); assert.equal(t.results.pause.s, 'ok', t.results.pause.t); near(p.m, start); assert.ok(p.abs, 'back to absolute moves');
   p.write = ((w) => (s) => w.call(p, s.replace('!', '')))(p.write); // a machine that ignores pause
   await t.run('pause'); assert.equal(t.results.pause.s, 'bad');
   await g.disconnect();
 });
-test('machine test: Stop halts the axes and the spindle', { concurrency: true }, async () => {
+test('machine test: Stop halts the axes and the spindle', async () => {
   const { g, p, t, sent } = await setup({ speed: 1 });
   let r = t.run('x'); await until(() => g.state === 'Jog'); await t.stop(); await r;
   assert.equal(t.results.x.s, 'stop'); const at = p.m.slice(); await sleep(700); near(p.m, at, 1e-6);
@@ -39,13 +41,13 @@ test('machine test: Stop halts the axes and the spindle', { concurrency: true },
   const s = t.stop(); assert.equal(p.rpm, 0, 'at once'); await s; await r; await sleep(300); assert.equal(p.rpm, 0); assert.equal(t.results.spindle.s, 'stop');
   await g.disconnect();
 });
-test('machine test: spindle runs in two steps and stops', { concurrency: true }, async () => {
+test('machine test: spindle runs in two steps and stops', async () => {
   const { g, p, t } = await setup(), seen = new Set(); const w = setInterval(() => seen.add(p.rpm), 5);
   await t.run('spindle', { min: 6000, max: 12000 }); clearInterval(w);
   assert.ok(seen.has(6000) && seen.has(12000)); assert.equal(p.rpm, 0); assert.equal(t.ask.id, 'spindle');
   await g.disconnect();
 });
-test('machine test: measured distance gives better steps per mm', { concurrency: true }, async () => {
+test('machine test: measured distance gives better steps per mm', async () => {
   const { g, p, t } = await setup(); const start = p.m.slice(); let lost = 0; t.moved = () => { lost++; };
   await t.run('dist', 0); near(p.m, [start[0] + 100, start[1], start[2]]);
   const r = await t.measured(98); near(p.m, start);
@@ -56,7 +58,7 @@ test('machine test: measured distance gives better steps per mm', { concurrency:
   await t.reverse(1); assert.equal(p.set[3], 2); await t.reverse(1); assert.equal(p.set[3], 0);
   await g.disconnect();
 });
-test('machine test: switches, touch plate and emergency stop', { concurrency: true }, async () => {
+test('machine test: switches, touch plate and emergency stop', async () => {
   const { g, p, t } = await setup();
   let r = t.run('switches'); await until(() => t.pins); p.press('X'); await until(() => t.pins.ask === 1);
   await sleep(300); assert.equal(t.pins.wrong, '', 'the same press is not counted twice');
@@ -71,7 +73,7 @@ test('machine test: switches, touch plate and emergency stop', { concurrency: tr
   await t.run('link'); assert.equal(t.results.link, undefined, 'nothing runs without a machine');
   assert.match(t.report(Object.fromEntries(IDS.map((i) => [i, i])), 'Test'), /estop: OK/);
 });
-test('machine test: reports trouble', { concurrency: true }, async () => {
+test('machine test: reports trouble', async () => {
   const { g, p, t } = await setup({ speed: 2 });
   const r = t.run('x'); await until(() => g.state === 'Jog'); p.q = []; p.st = 'Alarm'; p.say('ALARM:1'); await r;
   assert.equal(t.results.x.s, 'bad'); assert.match(t.results.x.t, /limit switch/); await t.run('y'); assert.match(t.results.y.t, /locked/);
@@ -79,14 +81,15 @@ test('machine test: reports trouble', { concurrency: true }, async () => {
   assert.equal(review({})[0].level, 'warn');
   await g.disconnect();
 });
-test('positions reported in inches are understood', { concurrency: true }, async () => {
+test('positions reported in inches are understood', async () => {
   const g = new Grbl(); g.settings = {}; g.state = 'Idle';
   g.line('<Idle|MPos:1.000,0.000,0.000|FS:0,0|WCO:0.500,0.000,0.000>'); g.line('$13=1');
   near(g.wpos, [12.7, 0, 0]); g.line('<Idle|MPos:2.000,0.000,0.000|FS:10,0>'); near(g.wpos, [38.1, 0, 0]); assert.equal(g.feed, 254);
 });
-test('machine test: a stopped test never comes back', { concurrency: true }, async () => {
+test('machine test: a stopped test never comes back', async () => {
   await Promise.all([['dist', 0], ['fast'], ['pause'], ['x']].map(async ([id, arg]) => {
     const { g, t } = await setup({ speed: 1 }); const r = t.run(id, arg); await sleep(700); await t.stop(); await r; await sleep(1200);
     assert.equal(t.results[id].s, 'stop', id); assert.equal(t.ask, null, id); await g.disconnect();
   }));
+});
 });
