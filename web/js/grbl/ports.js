@@ -42,7 +42,7 @@ export class WebPort {
   async open() {
     try { await this.port.open({ baudRate: this.baud, bufferSize: 4096 }); } catch (e) {
       throw new Error(/already open/i.test(e.message) ? 'This port is already open in another tab.'
-        : 'The port could not be opened. Close any other program that uses the machine and try again.');
+        : 'The port could not be opened. Close any other program that uses the machine and try again.' + (/Linux/.test(navigator.userAgent) ? ' On Linux, your user also has to be in the dialout group: run “sudo usermod -aG dialout $USER”, then log out and in again.' : ''));
     }
     this.live = true;
     this.w = this.port.writable.getWriter();

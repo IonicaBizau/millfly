@@ -28,7 +28,7 @@ const P = {
   plane: 'M3 20h18M3 15h8M11 15v5M14 4h5v8h-5zM12 12h9',
   bits: 'M8 3h8v5H8zM9 8v9l3 4 3-4V8M9 12l6-2M9 16l6-2', magnet: 'M5 4v8a7 7 0 0014 0V4h-4v8a3 3 0 01-6 0V4zM5 8h4M15 8h4',
 };
-P.wand = 'M4 20L15 9M13 7l4 4M17 3v3M20.500 6.500h-3M19 11.500l1.500 1M11.500 3.500l1 1.500'; P.holes = 'M4 4h16v16H4zM8 9h.01M12 9h.01M16 9h.01M8 15h.01M12 15h.01M16 15h.01'; P.surface = P.plane; P.ul = 'M7 15V7h8M7 7l10 10'; P.ur = 'M9 7h8v8M17 7L7 17'; P.dl = 'M7 9v8h8M7 17L17 7'; P.dr = 'M17 9v8H9M17 17L7 7';
+P.heart = 'M12 20s-7.500-4.600-7.500-10A4.200 4.200 0 0112 7.500 4.200 4.200 0 0119.500 10c0 5.400-7.500 10-7.500 10z'; P.wand = 'M4 20L15 9M13 7l4 4M17 3v3M20.500 6.500h-3M19 11.500l1.500 1M11.500 3.500l1 1.500'; P.holes = 'M4 4h16v16H4zM8 9h.01M12 9h.01M16 9h.01M8 15h.01M12 15h.01M16 15h.01'; P.surface = P.plane; P.ul = 'M7 15V7h8M7 7l10 10'; P.ur = 'M9 7h8v8M17 7L7 17'; P.dl = 'M7 9v8h8M7 17L17 7'; P.dr = 'M17 9v8H9M17 17L7 7';
 export function icon(name, size = 20) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'more' ? 3 : 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);

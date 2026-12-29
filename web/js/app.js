@@ -19,6 +19,8 @@ import { View3D } from './ui/view3d.js';
 import { pictureDialog, shade } from './ui/picture.js';
 import { clipartDialog } from './ui/clipart.js';
 import { bitsDialog } from './ui/bits.js';
+import { ask, donate } from './ui/donate.js';
+import { connectDialog } from './ui/connect.js';
 import { initTest, testLive, testName } from './ui/test.js';
 import { initPanels, render, updateDRO, updateSim, TROUBLE, log, stateName } from './ui/panels.js';
 
@@ -186,8 +188,9 @@ async function fontFile(f, o) {
 app.addFontFile = async (o) => { const [f] = await app.pickFile('.ttf,.otf,.woff'); if (f) fontFile(f, o).catch(() => toast('This font could not be read. TTF and OTF fonts work best.', 'bad')); };
 app.exportGcode = async () => {
   await latest(); const r = S.result; if (!r || !r.programs.length) return;
-  if (r.programs.length === 1) { await saveFile(slug() + '.nc', r.programs[0].gcode, 'text/plain'); return; }
-  dialog('Export G-code', [note('This job uses more than one bit. GRBL cannot change bits by itself, so there is one file per bit. Run them in this order and set Z to zero again after each change.'), h('div.list', null, r.programs.map((p, i) => btn(`${i + 1}. ${p.tool.name}`, 'download', () => saveFile(`${slug()} ${i + 1} ${p.tool.name.replace(/[^\w. -]/g, '')}.nc`, p.gcode, 'text/plain'), { class: 'wide' })))], [['Done', null, 'primary']]);
+  if (r.programs.length === 1) { if (await saveFile(slug() + '.nc', r.programs[0].gcode, 'text/plain')) ask('Your G-code is saved'); return; }
+  let saved = false;
+  dialog('Export G-code', [note('This job uses more than one bit. GRBL cannot change bits by itself, so there is one file per bit. Run them in this order and set Z to zero again after each change.'), h('div.list', null, r.programs.map((p, i) => btn(`${i + 1}. ${p.tool.name}`, 'download', () => saveFile(`${slug()} ${i + 1} ${p.tool.name.replace(/[^\w. -]/g, '')}.nc`, p.gcode, 'text/plain').then((ok) => { saved = saved || ok; }), { class: 'wide' })))], [['Done', null, 'primary']], { closed: () => { if (saved) ask('Your G-code is saved', 300); } });
 };
 app.exportSVG = () => saveFile(slug() + '.svg', exportSVG(S.doc.objects.filter((o) => o.type !== 'relief').map(worldContours), S.doc.stock.w, S.doc.stock.h), 'image/svg+xml');
 app.viewCode = async () => { await latest(); const r = S.result; if (!r) return; const p = h('pre.code', { tabIndex: 0 }), show = (i) => { const l = r.programs[i].gcode; p.textContent = l.length > 400000 ? l.slice(0, 400000) + '\n…' : l; }; show(0); dialog('G-code', [r.programs.length > 1 && seg(r.programs.map((q, i) => [i, q.tool.name]), 0, show), p], [['Copy', async () => { await navigator.clipboard.writeText(p.textContent); toast('Copied', 'good'); return false; }], ['Export', () => app.exportGcode(), 'primary']], { class: 'wide' }); };
@@ -208,7 +211,7 @@ app.menu = () => menu($('more'), [
   { icon: settings.units === 'mm' ? 'check' : null, label: 'Millimetres', do: () => { settings.units = 'mm'; saveSettings(); } }, { icon: settings.units === 'in' ? 'check' : null, label: 'Inches', do: () => { settings.units = 'in'; saveSettings(); } }, '-',
   ...[['auto', 'Match the system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => ({ icon: settings.theme === k ? 'check' : null, label: l, do: () => { settings.theme = k; saveSettings(); theme(); } })), '-',
   ...[['auto', 'Automatic 3D detail'], ['low', 'Faster 3D'], ['high', 'Finer 3D']].map(([k, l]) => ({ icon: settings.quality === k ? 'check' : null, label: l, do: () => { settings.quality = k; saveSettings(); view.sim = null; resetSim(); target(); } })), '-',
-  { icon: null, label: 'Show the tips again', do: () => { settings.tips = {}; saveSettings(); tip(); } }, { icon: null, label: 'Welcome screen', do: () => welcome(app) }, { icon: null, label: 'Keyboard shortcuts', do: shortcuts }]);
+  { icon: null, label: 'Show the tips again', do: () => { settings.tips = {}; saveSettings(); tip(); } }, { icon: null, label: 'Welcome screen', do: () => welcome(app) }, { icon: null, label: 'Keyboard shortcuts', do: shortcuts }, '-', { icon: 'heart', label: 'Donate', hint: 'Millfly is free', do: () => donate() }]);
 const shortcuts = () => dialog('Keyboard shortcuts', h('dl.keys', null, [['V P R C G S T', 'Drawing tools'], ['⌘Z  ⇧⌘Z', 'Undo, redo'], ['⌘C  ⌘V  ⌘D', 'Copy, paste, duplicate'], ['Arrows', 'Nudge 1 mm, with Shift 10 mm'], ['Space + drag', 'Pan'], ['Pinch or ⌘ + scroll', 'Zoom'], ['F', 'Fit to window'], ['Alt + drag', 'Drag a copy'], ['1 2 3 4', 'Design, Toolpaths, Simulate, Machine'], ['Space in Simulate', 'Play or pause'], ['Esc while cutting', 'Pause the machine']].flatMap(([k, t]) => [h('dt', null, k), h('dd', null, t)])), [['Done', null, 'primary']]);
 
 // ---------- playback ----------
@@ -296,21 +299,18 @@ app.play = () => { if (!player.total) return; if (player.t >= player.total) play
 // ---------- machine ----------
 app.act = (p) => p.catch((e) => toast(e.message, 'bad'));
 const machineAt = () => { const w = g.wpos, o = view.off || offs(); return [w[0] + o[0], w[1] + o[1], w[2] + o[2]]; };
-app.connect = async () => {
-  try {
-    if (native) {
-      const list = await callNative('list'); if (!list.length) { toast('No USB machine found. Check the cable and that the machine is switched on.', 'bad'); return; }
-      const go = (p) => { app.port = p.path; return link(new NativePort(p.path, settings.baud)); }, usb = list.filter((p) => p.usb);
-      if (usb.length === 1) await go(usb[0]); else menu($('conn'), [{ head: 'Choose the port' }, ...(usb.length ? usb : list).map((p) => ({ icon: 'usb', label: p.name, hint: p.path.replace('/dev/', ''), do: () => go(p).catch((e) => toast(e.message, 'bad')) }))]);
-    } else {
-      const known = await navigator.serial.getPorts(); let p;
-      try { p = known.length === 1 ? known[0] : await navigator.serial.requestPort(); } catch (e) { if (e.name === 'NotFoundError') return; throw e; }
-      try { await link(new WebPort(p, settings.baud)); } catch (e) { if (known.length === 1 && p.forget) await p.forget().catch(() => {}); throw e; } // next time, let the person choose again
-    }
-  } catch (e) { toast(e.message, 'bad'); }
+app.connect = () => { if (g.connected || g.state === 'connecting') app.tab('machine'); else connectDialog(app); };
+app.ports = native ? () => callNative('list') : null;
+/** Connects by USB; false when the person chose no port. */
+app.openUsb = async (p) => {
+  if (p) { await link(new NativePort(p.path, settings.baud)); return true; }
+  const known = await navigator.serial.getPorts(); let q;
+  try { q = known.length === 1 ? known[0] : await navigator.serial.requestPort(); } catch (e) { if (e.name === 'NotFoundError') return false; throw e; }
+  try { await link(new WebPort(q, settings.baud)); } catch (e) { if (known.length === 1 && q.forget) await q.forget().catch(() => {}); throw e; } // next time, let the person choose again
+  return true;
 };
 async function link(port) { await g.connect(port); toast('Connected to ' + (g.version || 'the machine'), 'good'); }
-app.connectVirtual = () => { app.virtual = true; return app.act(g.connect(new VirtualPort({ ...settings.machine, speed: 4 })).then(() => toast('Practice machine connected. It runs 4 times faster than a real one.', 'good'))); };
+app.openPractice = () => g.connect(new VirtualPort({ ...settings.machine, speed: 4 })).then(() => toast('Practice machine connected. It runs 4 times faster than a real one.', 'good'));
 app.disconnect = () => { g.disconnect(); };
 g.listen('settings', () => { // trust the machine over the preset
   const s = g.settings, m = settings.machine;
@@ -322,9 +322,9 @@ g.listen('settings', () => { // trust the machine over the preset
 let stateWas = '';
 g.listen('state', () => { stateWas = ''; pill(); }).listen('status', () => { if (g.state !== stateWas) { const w = stateWas; stateWas = g.state; pill(); if (S.tab === 'machine' && w !== undefined) render(true); bar(); } updateDRO(); testLive(); live(); })
   .listen('message', (t, k) => { toast(t, k); if (k === 'bad' && (g.job || jobRan())) callOut('Needs attention', t, true); }).listen('log', log).listen('job', () => { awake(!!g.job); tip(); if (S.tab === 'machine') render(true); bar(); })
-  .listen('toolchange', (p) => changeBit(p)).listen('end', (why, ms) => { ended = Date.now(); if (why === 'done') { toast(`Finished in ${time(ms / 1000)}`, 'good', 12000); callOut('Job finished', `Cut in ${time(ms / 1000)}.`); player.t = player.total; tick(); } bar(); });
+  .listen('toolchange', (p) => changeBit(p)).listen('end', (why, ms) => { ended = Date.now(); if (why === 'done') { toast(`Finished in ${time(ms / 1000)}`, 'good', 12000); callOut('Job finished', `Cut in ${time(ms / 1000)}.`); player.t = player.total; tick(); if (!(g.port instanceof VirtualPort)) ask('Your job is finished', 4000, () => !g.job && g.state === 'Idle'); } bar(); });
 const pill = () => { $('conn').replaceChildren(h('i.lamp', { class: g.state }), h('span', null, g.connected ? stateName(g) : g.state === 'connecting' ? 'Connecting…' : 'Connect machine')); if (S.tab === 'machine') render(true); };
-$('conn').onclick = () => app.tab('machine');
+$('conn').onclick = () => app.connect();
 let lock = null, ended = 0;
 const jobRan = () => Date.now() - ended < 3000; // a job that just broke off
 function awake(on1) { if (native) { callNative('awake', { on: on1 }); return; } if (on1 && navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { lock = l; }).catch(() => {}); else if (!on1 && lock) { lock.release(); lock = null; } }

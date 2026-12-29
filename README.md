@@ -8,25 +8,30 @@
 
 <p align="center">
   <a href="https://ionicabizau.github.io/millfly/app/"><b>Open the app</b></a> ·
-  <a href="https://github.com/IonicaBizau/millfly/releases/latest">Download for Mac</a> ·
+  <a href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Windows.exe">Windows</a> ·
+  <a href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip">Mac</a> ·
+  <a href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.deb">Linux</a> ·
   <a href="https://ionicabizau.github.io/millfly/">Website</a> ·
   <a href="https://paypal.me/ionicabizau">Donate</a>
 </p>
 
 ![A flower being carved in the 3D simulation](site/img/simulate.webp)
 
-> [!WARNING]
-> **This is an early version.** Cutting has been tested against simulated GRBL controllers, not on a real machine yet. Do a first
-> run in the air with the spindle off, then in foam or scrap, and check that Pause and Stop work on your machine.
-
 ## Get it
 
 **In the browser:** [open Millfly](https://ionicabizau.github.io/millfly/app/) in Chrome or Edge on a computer. There is nothing to
 install. Safari and Firefox can design and export G-code, but they cannot reach USB devices.
 
-**On a Mac:** download `Millfly-Mac.zip` from the [latest release](https://github.com/IonicaBizau/millfly/releases/latest). It runs on
-Intel and Apple silicon and is built for macOS 11 or newer. It is not notarised, so macOS may block it until you allow it in
-*System Settings → Privacy & Security* (on older versions, right-click it and choose *Open*).
+**Windows:** download and open [Millfly-Windows.exe](https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Windows.exe). It is for 64-bit Windows 10 and 11. If Windows shows a blue
+SmartScreen window, choose *More info*, then *Run anyway*.
+
+**Mac:** download [Millfly-Mac.zip](https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip), unzip it and open Millfly. It runs on Intel and Apple silicon and is built for
+macOS 11 or newer. If macOS blocks it the first time, allow it in *System Settings → Privacy & Security* (on older versions,
+right-click it and choose *Open*).
+
+**Linux:** for 64-bit PCs, take [Millfly-Linux.deb](https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.deb) for Ubuntu, Debian and Mint, or
+[Millfly-Linux.AppImage](https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.AppImage) for others. To connect a machine, your user has to be in the `dialout` group: run
+`sudo usermod -aG dialout $USER`, then log out and in again.
 
 ## Start from a design
 
@@ -98,17 +103,19 @@ Millfly is free. If it is useful in your workshop, please consider
 
 ## Develop
 
-There are no dependencies, and the app itself has no build step.
+The app itself has no dependencies and no build step. Only the Windows and Linux versions need Electron.
 
 ```sh
 npm start        # the app at http://localhost:8137
 npm test         # simulates the G-code and checks it against the drawing
 npm run site     # the website with the app, in dist/site
 npm run mac      # the Mac app, in dist (needs the Xcode command line tools)
+
+cd desktop && npm install && npm run build    # the Windows or Linux app, on that system
 ```
 
 `web/js/core` holds geometry, toolpaths, G-code and simulation; `web/js/grbl` the sender and the practice machine; `web/js/ui` the
-interface; `mac/main.m` the Mac shell; `site` the website.
+interface; `mac/main.m` the Mac shell; `desktop` the Windows and Linux shell; `site` the website.
 
 Every push to `main` runs the tests and publishes the website, with the app in `app/`. In a fork, first choose
 *Settings → Pages → Source: GitHub Actions*.

@@ -231,7 +231,7 @@ function machine() {
     dro = null;
     const busy = g.state === 'connecting';
     return [modes, !app.testing && card(m.name, note(`${fmt(m.w, 0)} × ${fmt(m.h, 0)} × ${fmt(m.z, 0)} ${unit()} work area${m.read ? ', read from the machine' : m.guess ? '. Not confirmed: Millfly reads the real values when you connect.' : ''}`), btn('Change machine', 'settings', () => app.machineSettings(), { class: 'wide' })),
-      card('Connect', app.canSerial ? [note('Plug the machine in by USB and switch it on.'), btn(busy ? 'Connecting…' : 'Connect by USB', 'usb', () => app.connect(), { class: 'primary wide', disabled: busy })] : [note('This browser cannot use USB devices. Open this page in Chrome or Edge on a computer, or use the Mac app.', 'warn')], btn('Use the practice machine', 'play', () => app.connectVirtual(), { class: 'wide', disabled: busy }), note('The practice machine behaves like a real one, so you can try everything safely.')),
+      card('Connect', note('By USB, or try everything first with the practice machine.'), btn(busy ? 'Connecting…' : 'Connect machine', 'usb', () => app.connect(), { class: 'primary wide', disabled: busy })),
       ...(app.testing ? testCards() : [consoleCard(g)])];
   }
   const job = !!g.job, wait = job && g.job.waiting && !g.job.moving, free = !T.busy && !(T.ask && T.ask.id === 'dist'), idle = free && g.state === 'Idle' && (!job || wait), can = !free ? false : idle || g.state === 'Jog' ? !job || wait : false;

@@ -25,3 +25,12 @@ scrub.addEventListener('input', () => { touched = true; stop(); show(+scrub.valu
 const load = (i) => new Promise((ok) => { const m = new Image(); m.onload = () => { pics[i] = m; ok(); }; m.onerror = ok; m.src = `img/carve/${String(i).padStart(2, '0')}.webp`; });
 const all = () => Promise.all(Array.from({ length: N + 1 }, (_, i) => load(i))).then(() => { if (!calm && !touched && scrollY < innerHeight / 2) start(); });
 if (document.readyState === 'complete') all(); else addEventListener('load', all);
+
+// The first download button is for the computer this page is open on.
+const os = /Windows/.test(navigator.userAgent) ? 'Windows' : /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 ? '' : /Mac OS/.test(navigator.userAgent) ? 'Mac' : /Linux/.test(navigator.userAgent) ? 'Linux' : '';
+const mine = os && document.querySelector(`[data-os="${os}"]`); if (mine) { $('down').href = mine.href; $('down').textContent = 'Download for ' + os; $('down').dataset.tip = mine.dataset.tip; }
+
+// Ask for a donation once the download is on its way.
+const thanks = $('thanks');
+for (const a of document.querySelectorAll('a[href*="/releases/latest/download/"]')) a.addEventListener('click', () => { $('tip').textContent = a.dataset.tip; setTimeout(() => { if (!thanks.open) thanks.showModal(); }, 700); });
+thanks.addEventListener('click', (e) => { if (e.target === thanks) thanks.close(); });

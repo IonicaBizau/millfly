@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Millfly: free CNC software for GRBL routers</title>
-<meta name="description" content="Draw or pick a design, watch every cut in 3D and run your GRBL CNC router, from the browser or a small Mac app. Free and open source.">
+<meta name="description" content="Draw or pick a design, watch every cut in 3D and run your GRBL CNC router, in the browser or as an app for Windows, Mac and Linux. Free and open source.">
 <meta property="og:title" content="Millfly">
 <meta property="og:description" content="Free CNC software for GRBL routers. Watch it being cut before you cut it.">
 <meta property="og:image" content="https://ionicabizau.github.io/millfly/img/share.jpg">
 <meta property="og:url" content="https://ionicabizau.github.io/millfly/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#e8590c">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <link rel="canonical" href="https://ionicabizau.github.io/millfly/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
@@ -20,7 +20,7 @@
 <body>
 <header><div class="w">
   <a class="mark" href="./"><img src="icon.svg" width="32" height="32" alt="">Millfly</a>
-  <nav aria-label="Page"><a href="#designs">Designs</a><a href="#cutting">Cutting</a><a href="#get">Download</a><a href="#donate">Donate</a><a href="https://github.com/IonicaBizau/millfly">GitHub</a></nav>
+  <nav aria-label="Page"><a href="#designs">Designs</a><a href="#cutting">Cutting</a><a href="#get">Download</a><a class="ask" href="#donate">Donate</a><a href="https://github.com/IonicaBizau/millfly">GitHub</a></nav>
   <a class="btn primary" href="app/">Open the app</a>
 </div></header>
 <main>
@@ -28,7 +28,7 @@
   <div>
     <h1>Watch it being cut before you cut it</h1>
     <p>Millfly is free software for GRBL CNC routers. Draw something or pick a design, check every pass in 3D, then run the machine from the same window.</p>
-    <div class="acts"><a class="btn primary" href="app/">Open in the browser</a><a class="btn" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip">Download for Mac</a></div>
+    <div class="acts"><a class="btn primary" href="app/">Open in the browser</a><a class="btn" id="down" href="#get">Download the app</a></div>
     <small>The browser version needs no install and no account. Use Chrome or Edge to connect a machine.</small>
   </div>
   <div><img src="img/carve/28.webp" width="1080" height="975" alt="A flower carved in 3D into a maple board" id="board" fetchpriority="high"></div>
@@ -88,25 +88,29 @@
   </div>
 </section>
 
-<div class="first"><section class="w">
-  <h2>This is an early version</h2>
-  <p>Cutting has been tested against simulated GRBL controllers, not on a real machine yet. Do a first run in the air with the spindle off, then in foam or scrap, and check that Pause and Stop work on your machine.</p>
-</section></div>
-
 <section class="w" id="get">
   <h2>Get Millfly</h2>
   <p class="lead">Made for GRBL 1.1 and compatible controllers, with presets for the TwoTrees TTC6050, the TTC450 and the 3018. The work area and speeds are read from your machine when you connect.</p>
   <div class="get">
     <div class="card"><h3>In the browser</h3><p>Chrome and Edge on a computer can design and run the machine by USB. Safari and Firefox can design and export G-code.</p><a class="btn primary" href="app/">Open Millfly</a></div>
-    <div class="card"><h3>On a Mac</h3><p>For Intel and Apple silicon, built for macOS 11 or newer. It is not notarised by Apple, so macOS may block it until you allow it in System Settings, under Privacy &amp; Security.</p><a class="btn" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip">Download for Mac</a></div>
+    <div class="card"><h3>Windows</h3><p>For 64-bit Windows 10 and 11. If Windows shows a blue SmartScreen window, choose More info, then Run anyway.</p><a class="btn" data-os="Windows" data-tip="Open the file to install Millfly. If Windows shows a blue SmartScreen window, choose More info, then Run anyway." href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Windows.exe">Download for Windows</a></div>
+    <div class="card"><h3>Mac</h3><p>For Intel and Apple silicon, built for macOS 11 or newer. If macOS blocks it the first time, allow it in System Settings, under Privacy &amp; Security.</p><a class="btn" data-os="Mac" data-tip="If macOS blocks Millfly the first time, allow it in System Settings, under Privacy &amp; Security." href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip">Download for Mac</a></div>
+    <div class="card"><h3>Linux</h3><p>For 64-bit PCs. Take the .deb for Ubuntu, Debian and Mint, or the AppImage for others. To use USB, your user has to be in the dialout group.</p><div class="acts"><a class="btn" data-os="Linux" data-tip="To connect a machine, your user has to be in the dialout group: sudo usermod -aG dialout $USER" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.deb">Download .deb</a><a class="btn" data-tip="Make the file executable, then open it. To connect a machine, your user has to be in the dialout group: sudo usermod -aG dialout $USER" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.AppImage">Download AppImage</a></div></div>
   </div>
 </section>
 
 <div class="give" id="donate"><section class="w">
   <div><h2>Millfly is free, and donations help keep it going</h2><p>If it is useful in your workshop, please consider giving something back. Any amount helps me spend more time testing and improving it.</p></div>
-  <a class="btn" href="https://paypal.me/ionicabizau">Donate with PayPal</a>
+  <div class="pay"><div class="sums"><a class="btn" href="https://paypal.me/ionicabizau/5USD">$5</a><a class="btn" href="https://paypal.me/ionicabizau/10USD">$10</a><a class="btn" href="https://paypal.me/ionicabizau/25USD">$25</a><a class="btn other" href="https://paypal.me/ionicabizau">Another amount</a></div><p>Opens PayPal.</p></div>
 </section></div>
 </main>
+<dialog id="thanks" aria-labelledby="thanks-title">
+  <h2 id="thanks-title">Your download has started</h2>
+  <p>Millfly is free, and I make it in my own time. If you are going to use it, please give something back with PayPal.</p>
+  <div class="sums"><a class="btn" href="https://paypal.me/ionicabizau/5USD">$5</a><a class="btn" href="https://paypal.me/ionicabizau/10USD">$10</a><a class="btn" href="https://paypal.me/ionicabizau/25USD">$25</a><a class="btn other" href="https://paypal.me/ionicabizau">Another amount</a></div>
+  <p class="tip" id="tip"></p>
+  <form method="dialog"><button class="btn">Not now</button></form>
+</dialog>
 <footer><div class="w"><span>Made by Ionică Bizău. MIT licence.</span><a href="https://github.com/IonicaBizau/millfly">Source code</a><a href="https://github.com/IonicaBizau/millfly/issues">Report a problem</a><a href="https://github.com/IonicaBizau/millfly/releases">Releases</a><a href="app/licenses.txt">Fonts and libraries</a></div></footer>
 </body>
 </html>

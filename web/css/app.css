@@ -141,3 +141,5 @@ button,.btn,.choice,.op{transition:background-color .12s,border-color .12s,color
 .clipfoot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;min-height:52px;border-top:1px solid var(--line);padding-top:10px}.clipfoot .sp{flex:1}
 @media(max-width:620px){.cliphead{grid-template-columns:1fr}.dlg.xl .cards.clips{grid-template-columns:repeat(3,1fr);height:40vh}}
 .bitsee{border-radius:12px;background:var(--canvas)}.bitpic{width:100%;height:auto}.bitpic text{font-size:13px;fill:var(--ink)}.bitpic .cut{fill:#d9a441}.bitpic .shank{fill:#9aa3ad}.bitpic .guess{opacity:.55}.bitpic .edge{fill:none;stroke:#7d5510;stroke-linecap:round}.bitpic .dim{fill:none;stroke:var(--soft)}.bitpic .dim.guess{stroke-dasharray:4 3}
+.giving{display:flex;flex-direction:column;gap:12px}.giving p:first-child{font-size:15px}.giving a{text-decoration:none;color:inherit}.giving a.primary{color:#fff}.sums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.sums .btn{min-height:52px;font-size:18px;font-weight:600}
+.choice:disabled{opacity:.6}.choice.main{border-color:var(--accent);background:var(--accent2)}.choice.main,.choice.main strong{color:var(--accentink)}

@@ -1,0 +1,36 @@
+{
+  "name": "millfly",
+  "productName": "Millfly",
+  "version": "0.3.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Design, toolpaths, 3D simulation and machine control for GRBL CNC routers",
+  "homepage": "https://ionicabizau.github.io/millfly/",
+  "author": "Ionică Bizău",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.ionicabizau.millfly",
+    "directories": { "output": "../dist/desktop" },
+    "files": ["main.js", "icon.png"],
+    "extraResources": [{ "from": "../web", "to": "web", "filter": ["**/*", "!sw.js", "!.nojekyll"] }],
+    "electronLanguages": ["en-US"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icon.png", "artifactName": "Millfly-Windows.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false },
+    "linux": {
+      "target": [{ "target": "deb", "arch": ["x64"] }, { "target": "AppImage", "arch": ["x64"] }],
+      "icon": "icon.png",
+      "category": "Graphics",
+      "synopsis": "Design and run a GRBL CNC router",
+      "maintainer": "Ionică Bizău <2864371+IonicaBizau@users.noreply.github.com>",
+      "artifactName": "Millfly-Linux.${ext}"
+    }
+  }
+}
