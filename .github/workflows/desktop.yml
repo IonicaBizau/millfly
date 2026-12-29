@@ -1,6 +1,8 @@
 name: Windows and Linux apps
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
     paths: ['desktop/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 permissions:
@@ -46,3 +48,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux, path: "dist/desktop/Millfly-Linux.*\ndist/smoke*" }
+  release: # a version tag puts the files on a draft release; the Mac app is added by hand before it is published
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - run: find files -name 'Millfly-*' -type f -exec gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Millfly ${GITHUB_REF_NAME#v}" {} +
+        env: { GH_TOKEN: '${{ github.token }}' }

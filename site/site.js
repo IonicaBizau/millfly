@@ -5,7 +5,8 @@ if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) lo
 const N = 28, TOTAL = 2329, STEPS = [[0, '3D roughing, 6 mm end mill'], [463, '3D finishing, 3.175 mm ball nose'], [2249, 'Cut out, 6 mm end mill']];
 const $ = (id) => document.getElementById(id), scrub = $('scrub'), play = $('play'), last = $('board'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cv = document.createElement('canvas'), g = cv.getContext('2d'), pics = []; let raf = 0, drawn = -1, touched = false;
-cv.width = last.width; cv.height = last.height; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', last.alt);
+cv.width = +last.getAttribute('width'); cv.height = +last.getAttribute('height'); // full size, not the size on screen
+ cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', last.alt);
 
 function show(p) {
   let i = Math.round(p * N); while (i < N && !pics[i]) i++; // a picture that is still loading
