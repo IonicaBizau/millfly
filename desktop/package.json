@@ -22,6 +22,7 @@
     "files": ["main.js", "icon.png"],
     "extraResources": [{ "from": "../web", "to": "web", "filter": ["**/*", "!sw.js", "!.nojekyll"] }],
     "electronLanguages": ["en-US"],
+    "toolsets": { "appimage": "1.0.3" },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "icon.png", "artifactName": "Millfly-Windows.${ext}" },
     "nsis": { "oneClick": true, "perMachine": false },
     "linux": {

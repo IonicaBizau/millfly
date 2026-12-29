@@ -41,6 +41,7 @@ jobs:
         timeout-minutes: 5
         run: |
           chmod +x dist/desktop/Millfly-Linux.AppImage
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # as on most systems; Ubuntu has the deb
           MILLFLY_SMOKE="$PWD/dist/smoke2.json" xvfb-run -a dist/desktop/Millfly-Linux.AppImage || code=$?; cat dist/smoke2.json; exit ${code:-0}
       - uses: actions/upload-artifact@v4
         if: always()
