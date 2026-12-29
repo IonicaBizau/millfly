@@ -26,7 +26,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: sh site/build.sh
       - uses: actions/upload-pages-artifact@v3
-        with: { path: web }
+        with: { path: dist/site }
       - id: deploy
         uses: actions/deploy-pages@v4

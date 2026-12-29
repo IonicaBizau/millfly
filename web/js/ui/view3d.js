@@ -1,5 +1,6 @@
 // 3D view on plain WebGL 1, so it runs on old Intel graphics. Draws only when something changed.
-import { S, settings, material, on } from '../state.js';
+import { shankR } from '../core/bits.js';
+import { S, settings, material, on, toolById } from '../state.js';
 import { Sim } from '../core/sim.js';
 import { profileAt } from '../core/toolpaths.js';
 import { clamp } from '../core/geom.js';
@@ -51,7 +52,7 @@ export class View3D {
     this.b = {}; for (const k of ['pos', 'z', 'idx', 'side', 'tool', 'bed', 'axes']) this.b[k] = gl.createBuffer();
     this.meshKey = ''; this.toolKey = ''; this.bedKey = '';
   }
-  home(top) { const s = S.doc.stock; this.cam = { yaw: top ? 0 : -0.32, pitch: top ? 1.5695 : 0.92, d: Math.hypot(s.w, s.h) * 1.3 + 40, t: [s.w / 2, s.h / 2, -s.t / 2] }; this.draw(); }
+  home(top) { const s = S.doc.stock, bit = Math.max(0, ...S.doc.ops.filter((o) => o.on).map((o) => toolById(o.tool).d)); this.cam = { yaw: top ? 0 : -0.32, pitch: top ? 1.5695 : 0.92, d: Math.hypot(s.w, s.h) * 1.3 + 40 + Math.max(0, bit - 6) * 2.5, t: [s.w / 2, s.h / 2, -s.t / 2] }; this.draw(); }
   draw() { if (!this.raf && this.visible && !this.failed) this.raf = requestAnimationFrame(() => { this.raf = 0; if (!this.lost) this.paint(); }); }
   /** Fresh block of material. */
   newSim() {
@@ -97,9 +98,9 @@ export class View3D {
     const key = JSON.stringify(t);
     if (key === this.toolKey) return;
     this.toolKey = key;
-    const r = t.d / 2, V = [], prof = [[0, 0]], fl = Math.max(t.flute || 0, r * 2), sh = Math.max(1.6, Math.min(r, 3.175)), N = 28;
+    const r = t.d / 2, V = [], prof = [[0, 0]], fl = Math.max(t.flute || 0, r * 2), sh = shankR(t), N = 28;
     if (t.kind === 'end' || t.kind === 'drill') prof.push([r, 0]); else for (let i = 1; i <= 10; i++) { const q = t.kind === 'v' ? r * (i === 1 && t.tip ? t.tip / 2 / r : i / 10) : r * Math.sin((i / 10) * Math.PI / 2); prof.push([q, profileAt(t, Math.min(q, r))]); }
-    const zt = prof[prof.length - 1][1], fz = Math.max(fl, zt + 1); prof.push([r, fz], [Math.max(sh, t.kind === 'v' ? 3.175 : sh), fz + 1.5], [Math.max(sh, t.kind === 'v' ? 3.175 : sh), fz + 24]);
+    const zt = prof[prof.length - 1][1], fz = Math.max(fl, zt + 1); prof.push([r, fz], [sh, fz + 1.5], [sh, Math.max(fz + 3, t.len || fz + 24)]);
     for (let i = 0; i < prof.length - 1; i++) { const [a, z0] = prof[i], [c, z1] = prof[i + 1], nr = z1 - z0, nz = a - c, L = Math.hypot(nr, nz) || 1; for (let k = 0; k < N; k++) { const A = (k / N) * 6.28319, B = ((k + 1) / N) * 6.28319, q = (R, z, T) => V.push(R * Math.cos(T), R * Math.sin(T), z, (Math.cos(T) * nr) / L, (Math.sin(T) * nr) / L, nz / L); q(a, z0, A); q(c, z1, A); q(c, z1, B); q(a, z0, A); q(c, z1, B); q(a, z0, B); } }
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.b.tool); this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(V), this.gl.STATIC_DRAW); this.nTool = V.length / 6; this.flute = fz;
   }
@@ -146,7 +147,7 @@ export class View3D {
       gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
     }
     // work zero
-    const z = S.doc.zero.xy === 'c' ? [st.w / 2, st.h / 2] : [0, 0], zz = S.doc.zero.z === 'bottom' ? -st.t : 0, L = Math.max(14, this.cam.d * 0.05), A = []; for (const [i, k] of [[0, [0.88, 0.19, 0.19]], [1, [0.18, 0.62, 0.27]], [2, [0.1, 0.44, 0.76]]]) { const e = [0, 0, 0]; e[i] = L; A.push(0, 0, 0, ...k, ...e, ...k); }
+    const z = S.doc.zero.xy === 'c' ? [st.w / 2, st.h / 2] : [0, 0], zz = S.doc.zero.z === 'bottom' ? -st.t : 0, L = Math.min(Math.max(14, this.cam.d * 0.05), Math.max(3, Math.max(st.w, st.h) * 0.4)), A = []; for (const [i, k] of [[0, [0.88, 0.19, 0.19]], [1, [0.18, 0.62, 0.27]], [2, [0.1, 0.44, 0.76]]]) { const e = [0, 0, 0]; e[i] = L; A.push(0, 0, 0, ...k, ...e, ...k); }
     p = this.pLine; use(p); gl.uniform3f(p.u.o, z[0], z[1], zz + 0.2); gl.uniform1f(p.u.a, 1); gl.bindBuffer(gl.ARRAY_BUFFER, b.axes); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(A), gl.DYNAMIC_DRAW); at(p, 'p', 3, 24, 0); at(p, 'c', 3, 24, 12); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.LINES, 0, 6); gl.enable(gl.DEPTH_TEST);
     if (this.at && this.tool) { this.toolMesh(this.tool); p = this.pTool; use(p); gl.uniform3f(p.u.o, this.at[0], this.at[1], this.at[2]); gl.uniform1f(p.u.flute, this.flute); gl.bindBuffer(gl.ARRAY_BUFFER, b.tool); at(p, 'p', 3, 24, 0); at(p, 'c', 3, 24, 12); gl.drawArrays(gl.TRIANGLES, 0, this.nTool); }
   }

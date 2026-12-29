@@ -1,5 +1,5 @@
 // Network first, cache as backup: always up to date online, still works in a workshop without internet.
-const C = 'millfly-1';
+const C = 'millfly-2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {

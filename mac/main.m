@@ -235,7 +235,8 @@ static NSArray *listPorts(void) {
     [s beginSheetModalForWindow:_win completionHandler:^(NSModalResponse r) {
       if (r != NSModalResponseOK) { [self reply:i result:nil error:nil]; return; }
       NSError *e = nil;
-      [(NSString *)m[@"text"] writeToURL:s.URL atomically:YES encoding:NSUTF8StringEncoding error:&e];
+      if (m[@"bytes"]) [[[NSData alloc] initWithBase64EncodedString:m[@"bytes"] options:0] writeToURL:s.URL options:NSDataWritingAtomic error:&e]; // pictures
+      else [(NSString *)m[@"text"] writeToURL:s.URL atomically:YES encoding:NSUTF8StringEncoding error:&e];
       [self reply:i result:s.URL.path error:e ? [@"The file could not be saved. " stringByAppendingString:e.localizedDescription] : nil];
     }];
   } else if ([cmd isEqualToString:@"ready"]) { _ready = YES; [self reply:i result:@YES error:nil]; for (NSURL *f in _pending) [self openFile:f]; [_pending removeAllObjects]; [self runTest]; }

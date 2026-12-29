@@ -89,10 +89,10 @@ const FIRST = [
     fields: { w: ['Size', 'len', 120, 70, 300], t: T(20, 12) },
     make: ({ w, t }) => { const C = w / 2 + M, D = Math.min(t - 6, w * 0.09); return { stock: { w: w + 2 * M, h: w + 2 * M, t }, objects: [rect('Plaque', C, C, w, w, w * 0.12), { ...rect('Background', C, C, w * 0.9, w * 0.9, w * 0.08), body: { profile: 'flat', height: 1, base: D, combine: 'max' } }, { ...heart('Heart', C, C, w * 0.7), body: { profile: 'dome', height: D * 0.9, base: D * 0.92, angle: 45, combine: 'max' } }], ops: [['rough3d', [1, 2]], ['finish3d', [1, 2]], ['profile', [0], { tool: 't6' }]] }; } },
 ];
-export const GROUPS = ['Signs', 'Home', 'Gifts', 'Art', '3D', 'Workshop'];
+export const GROUPS = ['Signs', 'Home', 'Gifts', 'Art', 'Workshop', '3D'];
 /** Every design, in gallery order.  Filled by gallery.js. */
 export const TEMPLATES = [];
-export function register(more) { TEMPLATES.push(...GROUPS.flatMap((g) => FIRST.concat(more).filter((t) => t.group === g))); }
+export function register(more) { GROUPS.push(...new Set(more.map((t) => t.group).filter((g) => !GROUPS.includes(g)))); TEMPLATES.push(...GROUPS.flatMap((g) => FIRST.concat(more).filter((t) => t.group === g))); }
 export const defaults = (tpl) => Object.fromEntries(Object.entries(tpl.fields).map(([k, f]) => [k, f[2]]));
 /** Project and toolpath list for a template. Its fonts must be loaded. */
 export function design(tpl, v) {

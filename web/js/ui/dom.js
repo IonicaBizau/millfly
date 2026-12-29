@@ -17,7 +17,7 @@ export function h(tag, props, ...kids) {
 }
 const P = {
   new: 'M6 3h8l4 4v14H6zM14 3v4h4', open: 'M3 6h6l2 2h10v11H3zM3 11h18', save: 'M5 3h12l3 3v15H4V3zM8 3v6h8V3M8 21v-7h8v7', undo: 'M8 5L4 9l4 4M4 9h9a6 6 0 010 12h-3', redo: 'M16 5l4 4-4 4M20 9h-9a6 6 0 000 12h3',
-  select: 'M5 3l14 8-6 2-2 6z', pen: 'M4 20l3-9L16 3l5 5-8 9zM4 20l6-6M12 12h.01', rect: 'M4 6h16v12H4z', ellipse: 'M12 4a8 8 0 100 16 8 8 0 000-16z', polygon: 'M12 3l8 5v8l-8 5-8-5V8z', star: 'M12 3l2.6 6 6.4.6-4.8 4.3 1.4 6.4L12 17l-5.600 3.300 1.400-6.400L3 9.600 9.400 9z',
+  select: 'M5 3l14 8-6 2-2 6z', clipart: 'M12 21s-7-4.500-7-10a4 4 0 017-2.600A4 4 0 0119 11c0 5.500-7 10-7 10zM17 3h4v4M3 7V3h4', pen: 'M4 20l3-9L16 3l5 5-8 9zM4 20l6-6M12 12h.01', rect: 'M4 6h16v12H4z', ellipse: 'M12 4a8 8 0 100 16 8 8 0 000-16z', polygon: 'M12 3l8 5v8l-8 5-8-5V8z', star: 'M12 3l2.6 6 6.4.6-4.8 4.3 1.4 6.4L12 17l-5.600 3.300 1.400-6.400L3 9.600 9.400 9z',
   text: 'M5 6V4h14v2M12 4v16M9 20h6', import: 'M12 3v12M7 10l5 5 5-5M4 17v4h16v-4', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', cube: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9', square: 'M4 4h16v16H4z',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', copy: 'M8 8h12v12H8zM4 16V4h12', flipx: 'M12 3v18M9 7L3 17h6zM15 7l6 10h-6z', flipy: 'M3 12h18M7 9L17 3v6zM7 15l10 6v-6z', rot: 'M20 11a8 8 0 10-2 6M20 5v6h-6', group: 'M4 4h10v10H4zM10 10h10v10H10z',
   union: 'M4 4h11v5h5v11H9v-5H4z', subtract: 'M4 4h11v5H9v6H4z', intersect: 'M9 9h6v6H9zM4 4h11v5M4 4v11h5M20 20V9h-5M20 20H9v-5', offset: 'M3 3h18v18H3zM8 8h8v8H8z', array: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', nodes: 'M5 19C5 9 9 5 19 5M3 17h4v4H3zM17 3h4v4h-4z',
@@ -28,7 +28,7 @@ const P = {
   plane: 'M3 20h18M3 15h8M11 15v5M14 4h5v8h-5zM12 12h9',
   bits: 'M8 3h8v5H8zM9 8v9l3 4 3-4V8M9 12l6-2M9 16l6-2', magnet: 'M5 4v8a7 7 0 0014 0V4h-4v8a3 3 0 01-6 0V4zM5 8h4M15 8h4',
 };
-P.surface = P.plane; P.ul = 'M7 15V7h8M7 7l10 10'; P.ur = 'M9 7h8v8M17 7L7 17'; P.dl = 'M7 9v8h8M7 17L17 7'; P.dr = 'M17 9v8H9M17 17L7 7';
+P.wand = 'M4 20L15 9M13 7l4 4M17 3v3M20.500 6.500h-3M19 11.500l1.500 1M11.500 3.500l1 1.500'; P.holes = 'M4 4h16v16H4zM8 9h.01M12 9h.01M16 9h.01M8 15h.01M12 15h.01M16 15h.01'; P.surface = P.plane; P.ul = 'M7 15V7h8M7 7l10 10'; P.ur = 'M9 7h8v8M17 7L7 17'; P.dl = 'M7 9v8h8M7 17L17 7'; P.dr = 'M17 9v8H9M17 17L7 7';
 export function icon(name, size = 20) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'more' ? 3 : 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);
@@ -60,7 +60,7 @@ export function parseNum(str, kind) {
 let ids = 0;
 /**
  * Labelled number. kind: 'len' (mm/in), 'speed' (per minute), 'pct', 'deg', '' (plain).
- * get() returns the value, set(v) stores it, done() commits. Drag the label to scrub. auto: shown when the value is unset.
+ * get() returns the value, set(v) stores it, done() commits. Drag the label to scrub. auto: shown when the value is unset. typed(v): the value while it is being typed.
  */
 export function num(label, kind, get, set, o = {}) {
   const id = 'f' + ++ids, show = () => { const v = get(); if (v === null || v === undefined || v !== v) return ''; return kind === 'len' ? fmt(v, o.digits) : kind === 'speed' ? fmt(v, inch() ? 1 : 0) : kind === 'pct' ? String(+(v * 100).toFixed(1)) : String(+(+v).toFixed(o.digits === undefined ? 2 : o.digits)); };
@@ -77,8 +77,9 @@ export function num(label, kind, get, set, o = {}) {
   };
   inp.addEventListener('focus', () => inp.select());
   inp.addEventListener('blur', put);
+  if (o.typed) inp.addEventListener('input', () => { const v = parseNum(inp.value, kind); o.typed(v !== null ? lim(kind === 'pct' ? v / 100 : v) : o.auto && !inp.value.trim() ? null : get()); });
   inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { put(); inp.select(); } else if (e.key === 'Escape') { inp.value = show(); inp.blur(); }
+    if (e.key === 'Enter') { put(); inp.select(); } else if (e.key === 'Escape') { inp.value = show(); if (o.typed) o.typed(get()); inp.blur(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault(); put();
       const st = (o.step || (kind === 'len' ? (inch() ? 0.5 * 25.4 / 8 : 1) : kind === 'pct' ? 0.01 : kind === 'speed' ? 50 : 1)) * (e.shiftKey ? 10 : 1);

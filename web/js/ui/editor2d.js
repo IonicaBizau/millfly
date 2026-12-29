@@ -1,8 +1,9 @@
 // The drawing canvas: pan, zoom, select, transform, snap, draw, edit nodes, show toolpaths.
-import { S, on, emit, settings, selected, select, objById, commit, add, selBox, assets, opTargets } from '../state.js';
+import { S, on, emit, settings, selected, select, objById, commit, add, selBox, assets, opTargets, cutOf } from '../state.js';
 import { localContours, matrix, boxOf, worldPolys, worldContours, pathObject, fitText } from '../core/shapes.js';
 import { mat, clamp, corner, dist, nearest, pointInPoly, area, flatten } from '../core/geom.js';
 import { fmt, inch, unit } from './dom.js';
+import { depthShort } from './section.js';
 
 export const COLORS = { surface: '#0b7285', profile: '#e8590c', pocket: '#1c7ed6', vcarve: '#ae3ec9', engrave: '#0c8599', drill: '#e03131', rough3d: '#5f3dc4', finish3d: '#2b8a3e', ext: '#e8590c' };
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -91,6 +92,7 @@ export class Editor {
     if (S.tab !== 'design' && S.result) this.toolpaths(wx, px);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.zeroMark(col);
+    if (S.tab === 'toolpaths' && !S.external) this.depthTags(active);
     if (S.tab === 'design' || S.tab === 'toolpaths') { if (this.node) this.paintNodes(col); else if (this.tool === 'select' && S.sel.size && S.tab === 'design') this.handles(col); }
     if (this.pen) this.paintPen(col);
     g.strokeStyle = '#e64980'; g.lineWidth = 1;
@@ -143,6 +145,18 @@ export class Editor {
     wx(); g.lineWidth = px;
     for (const id in this.tp.cut) { const op = S.doc.ops.find((o) => o.id === id), on1 = !S.op || S.op === id || S.tab !== 'toolpaths'; g.globalAlpha = on1 ? 0.95 : 0.2; g.strokeStyle = COLORS[op ? op.type : 'ext']; g.stroke(this.tp.cut[id]); }
     g.globalAlpha = 0.45; g.strokeStyle = '#868e96'; g.setLineDash([px * 4, px * 4]); g.stroke(this.tp.rapid); g.setLineDash([]); g.globalAlpha = 1;
+  }
+  /** How deep each cut goes, written on the shapes: one tag per toolpath, or one per shape for the chosen toolpath. */
+  depthTags(active) {
+    const g = this.g, used = []; g.font = '600 12px "Hanken Grotesk", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const op of active ? [active] : S.doc.ops.filter((o) => o.on)) {
+      const c = cutOf(op), t = depthShort(c), w = g.measureText(t).width + 14, l = opTargets(op).slice().sort((a, b) => b.w * b.h - a.w * a.h).slice(0, active ? 12 : 1); if (c.depth === null) continue;
+      for (const o of l) {
+        const b = boxOf(o), x = (b.x0 + b.x1) / 2, spot = [[x, b.y1], [x, b.y0], [b.x0, (b.y0 + b.y1) / 2], [b.x1, (b.y0 + b.y1) / 2]].map((q) => this.s(q)).map((q) => ({ p: q, r: [q[0] - w / 2, q[1] - 10, q[0] + w / 2, q[1] + 10] })).find(({ r }) => !used.some((q) => q[0] < r[2] && q[2] > r[0] && q[1] < r[3] && q[3] > r[1]));
+        if (!spot) continue; const { p, r } = spot;
+        used.push(r); g.fillStyle = COLORS[op.type]; g.beginPath(); if (g.roundRect) g.roundRect(r[0], r[1], w, 20, 10); else g.rect(r[0], r[1], w, 20); g.fill(); g.fillStyle = '#fff'; g.fillText(t, p[0], p[1] + 0.5);
+      }
+    }
   }
   frame() { // selection frame: corners in world space
     const l = selected();

@@ -69,7 +69,11 @@ function walk(ring, bps, tabs) {
  */
 export function helixRing(ring, z0, z1, doc, rampDeg, tabs) {
   const P = perimeter(ring), slope = Math.tan(clamp(rampDeg, 0.5, 60) * DEG);
-  if (P < 0.5) return [[ring[0][0], ring[0][1], z0], [ring[0][0], ring[0][1], z1]];
+  if (P < 0.5) { // hardly wider than the bit: straight down, then once around, at every level
+    const p = [[ring[0][0], ring[0][1], z0]];
+    for (const z of levels(z0, z1, doc)) for (const q of [...ring, ring[0]]) p.push([q[0], q[1], z]);
+    return p;
+  }
   const bps = [[0, z0]];
   let s = 0, z = z0;
   for (const lv of levels(z0, z1, doc)) {
@@ -171,7 +175,7 @@ function profile(op, shapes) {
   const { tool, side, depth, doc, ramp, climb, tabs, tabCount, tabWidth, tabHeight, allowance, dogbones, stock } = op;
   const r = tool.kind === 'v' ? radiusAt(tool, depth) : tool.d / 2, z1 = -depth, warnings = [];
   const closed = shapes.flatMap((s) => s.closed), open = shapes.flatMap((s) => s.open);
-  let rings = [], rough = null;
+  let rings = [], rough = null; const held = []; // tabs placed on each outline that leaves a loose piece
   if (side === 'on') rings = closed;
   else {
     const region = union(closed), sg = side === 'outside' ? 1 : -1;
@@ -190,15 +194,21 @@ function profile(op, shapes) {
     const m = longestMid(q);
     if (!dogbones || side === 'on') q = startAt(q, m[0], m[1]);
     const tb = tabs && depth > stock.t - tabHeight ? placeTabs(q, tabCount, tabWidth, Math.min(tabHeight + Math.max(0, depth - stock.t), depth), z1, tool.d) : null;
-    if (tabs && !tb && perimeter(q) > tool.d * 4) warnings.push('Some outlines are too short for tabs');
+    if (tabs && depth > stock.t - tabHeight && (side !== 'inside' || offset([ring], -r).length)) { // an opening as small as the bit leaves nothing to hold
+      held.push(tb ? tb.at.length : 0);
+      if (!tb) warnings.push('Some outlines are too short for tabs, so those pieces come loose. Hold them with tape');
+    }
     if (rough) {
       const near = rough.slice().sort((a, b) => nearest(a, m[0], m[1]).d - nearest(b, m[0], m[1]).d)[0];
       if (near && nearest(near, q[0][0], q[0][1]).d < allowance * 3 + 0.05) {
         const rr = startAt(dir(simplifyClosed(near, TOL)), q[0][0], q[0][1]);
         const rt = tb ? { ...tb, at: tb.at.map((s) => (s * perimeter(rr)) / perimeter(q)) } : null;
         const a = helixRing(rr, 0, z1, doc, ramp, rt);
-        // finishing lap at full depth, overlapping its start so no witness mark is left
-        const lap = walk(q, [[0, z1], [perimeter(q) + Math.min(2, perimeter(q) * 0.1), z1]], tb);
+        // Finishing lap at full depth, overlapping its start so no witness mark is left. It begins beside the spot
+        // where the roughing ended: a longer way across would go through the part.
+        const e = a[a.length - 1], P = perimeter(q), n = nearest(q, e[0], e[1]), fq = startAt(q, e[0], e[1]);
+        let s0 = dist(q[n.i], n.p); for (let i = 0; i < n.i; i++) s0 += dist(q[i], q[i + 1]);
+        const lap = walk(fq, [[0, z1], [P + Math.min(2, P * 0.1), z1]], tb && { ...tb, at: tb.at.map((s) => (s - s0 + P) % P) });
         const lift = a[a.length - 1][2], z = Math.max(lift, lap[0][2]);
         if (z > lap[0][2]) lap.unshift([lap[0][0], lap[0][1], z]);
         return [{ pts: a.concat(lap), top: 0 }];
@@ -212,7 +222,11 @@ function profile(op, shapes) {
   const add = (groups) => { const o = orderCuts(groups, pos); if (o.length) { cuts = cuts.concat(o); pos = o[o.length - 1].pts.slice(-1)[0]; } };
   if (open.length) add(open.map((l) => [zigzagLine(simplify(l, TOL), z1, doc, ramp)]));
   for (let k = Math.max(0, ...nest); k >= 0; k--) add(rings.filter((_, i) => nest[i] === k).map(cutRing));
-  return { sections: [{ tool, cuts }], warnings };
+  if (side === 'outside' && closed.length) {
+    const thin = parts(union(closed)).filter((p) => { const b = bounds(p); return Math.min(b.x1 - b.x0, b.y1 - b.y0) < tool.d; }).length;
+    if (thin) warnings.push(`${thin} part${thin > 1 ? 's are' : ' is'} narrower than the ${tool.name} and may break or be thrown. Use a thinner bit if you can`);
+  }
+  return { sections: [{ tool, cuts }], warnings, tabs: held };
 }
 
 /** Open line: ramp down while going back and forth. */
@@ -312,10 +326,14 @@ function pocketRegion(region, op, warnings) {
   const wall = offset(region, -r);
   const lost = parts(region).filter((p) => !offset(p, -r).length).length;
   if (lost) warnings.push(`${lost} area${lost > 1 ? 's are' : ' is'} narrower than the ${tool.name}`);
-  const finishPass = (list) => list.map((q) => {
-    const c = simplifyClosed(q, TOL), m = longestMid(c), s = startAt(climb ? c : c.reverse(), m[0], m[1]);
-    const P = perimeter(s), pts = walk(s, [[0, z1], [P + Math.min(2, P * 0.1), z1]]);
-    return { pts, top: z1 + 0.5 };
+  /** Last lap along the wall. It comes in from the cleared middle `part`, never down onto the material left at the wall. */
+  const finishPass = (list, part) => list.map((q) => {
+    const c = simplifyClosed(q, TOL), gap = (p) => part.reduce((b, k) => { const n = nearest(k, p[0], p[1]); return n.d < b.d ? n : b; }, { d: Infinity }), far = allowance * 3 + 0.05;
+    let m = longestMid(c); if (gap(m).d > allowance * 1.5) m = c.reduce((b, p, i) => { const o = c[(i + 1) % c.length], h = [(p[0] + o[0]) / 2, (p[1] + o[1]) / 2]; return [p, h].reduce((x, y) => (gap(y).d < gap(x).d ? y : x), b); }, m);
+    const s = startAt(climb ? c : c.reverse(), m[0], m[1]), P = perimeter(s), from = gap(s[0]).p, pts = [];
+    const zs = s.some((p) => gap(p).d > far) ? levels(0, z1, doc) : [z1]; // narrow spots were not cleared before: take them in layers
+    for (const z of zs) pts.push([from[0], from[1], z], ...walk(s, [[0, z], [P + Math.min(2, P * 0.1), z]]), [from[0], from[1], z]);
+    return { pts, top: zs.length > 1 ? 0 : z1 + 0.5 };
   });
   if (clearTool && clearTool.d > tool.d * 1.05) {
     const R = clearTool.d / 2, big = offset(region, -(R + allowance));
@@ -354,9 +372,16 @@ function pocketRegion(region, op, warnings) {
       return sections;
     }
   }
-  const centre = allowance > 0 ? offset(region, -(r + allowance)) : wall;
-  sections.push({ tool, cuts: clearRegion(centre, { z1, doc, step, ramp, climb,
-    finish: allowance > 0 ? (part) => finishPass(wall.filter((q) => part.some((p) => nearest(p, q[0][0], q[0][1]).d < allowance * 3 + 0.05))) : null }) });
+  // places too narrow for a separate finishing pass are cut to size at once
+  const tight = [], roomy = []; if (allowance > 0) for (const p of parts(wall)) (offset(p, -allowance).length ? roomy : tight).push(...p); else tight.push(...wall);
+  const opt = { z1, doc, step, ramp, climb }, cuts = [];
+  if (roomy.length) for (const w of parts(roomy)) {
+    const done = new Set(), centre = offset(w, -allowance);
+    cuts.push(clearRegion(centre, { ...opt, finish: (part) => finishPass(w.filter((q) => !done.has(q) && part.some((p) => q.some((v) => nearest(p, v[0], v[1]).d < allowance * 3 + 0.05)) && done.add(q)), part) }));
+  }
+  if (tight.length) cuts.push(clearRegion(tight, opt));
+  sections.push({ tool, cuts: orderCuts(cuts) });
+  if (!lost && !sections.some((s) => s.cuts.length)) warnings.push(`This is too narrow for the ${tool.name}`);
   return sections;
 }
 

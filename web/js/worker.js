@@ -3,13 +3,14 @@ import { generate } from './core/toolpaths.js';
 import { rough3d, finish3d, surface } from './core/relief.js';
 import { writePrograms, parse, estimate, splitBits } from './core/gcode.js';
 import { mat } from './core/geom.js';
+import { deepest } from './core/depth.js';
 
 const cache = new Map(), assets = new Map();
 const models = (list) => list.map((m) => (m.kind === 'map' ? { ...m, ...assets.get(m.asset), w: m.w, h: m.h, height: m.height, kind: 'map', inv: mat.inv(m.m) } : m));
 const extra = (op, shapes) => (op.type === 'rough3d' ? rough3d : finish3d)(op, shapes);
 
 export function build(msg) {
-  const sections = [], warnings = {}, keep = new Set();
+  const sections = [], warnings = {}, tabs = {}, keep = new Set();
   for (const o of msg.ops) {
     const key = JSON.stringify([o.op, o.shapes, o.models]);
     keep.add(key);
@@ -18,7 +19,7 @@ export function build(msg) {
       try { r = generate(o.op, /3d$/.test(o.op.type) ? models(o.models) : o.shapes, extra); } catch (e) { r = { sections: [], warnings: ['This toolpath could not be calculated: ' + e.message] }; }
       cache.set(key, r);
     }
-    warnings[o.id] = r.warnings;
+    warnings[o.id] = r.warnings; if (r.tabs) tabs[o.id] = r.tabs;
     r.sections.forEach((s) => { const f = s.tool.id === o.op.tool.id ? o.feeds : o.clearFeeds; sections.push({ ...f, tool: s.tool, cuts: s.cuts, op: o.id, name: o.name + (s.tool.id === o.op.tool.id ? '' : ' - clearing') }); });
     if (!r.sections.length && !r.warnings.length) warnings[o.id] = ['Nothing to cut with these settings'];
   }
@@ -31,7 +32,7 @@ export function build(msg) {
     out.push({ tool: p.tool, names: p.names, gcode: p.gcode, marks: p.marks, moves: { n: mv.n, P: mv.P, K: mv.K, F: mv.F, N: mv.N, S: mv.S, T: e.T, lines: mv.lines }, time: e.total });
     tr.push(mv.P.buffer, mv.K.buffer, mv.F.buffer, mv.N.buffer, mv.S.buffer, e.T.buffer);
   }
-  return [{ programs: out, total, warnings }, tr];
+  return [{ programs: out, total, warnings, tabs, deep: deepest(out, msg.opt.zShift) }, tr];
 }
 export function handle(msg) {
   if (msg.kind === 'asset') { assets.set(msg.asset, msg.data); return null; }

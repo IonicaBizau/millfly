@@ -24,27 +24,28 @@ export function blur(src, w, h, r) { // three box passes, close to a Gaussian
   for (let k = 0; k < 3; k++) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1); }
   return a;
 }
-export function imageToMap(im, { invert, smooth }) {
-  let lo = 1, hi = 0;
-  const v = new Float32Array(im.L.length);
-  for (let i = 0; i < v.length; i++) { const q = invert ? 1 - im.L[i] : im.L[i]; v[i] = q * im.A[i]; }
-  const s = blur(v, im.w, im.h, Math.round(smooth || 0));
-  for (let i = 0; i < s.length; i++) { if (s[i] < lo) lo = s[i]; if (s[i] > hi) hi = s[i]; }
-  const data = new Uint16Array(s.length), k = 65535 / Math.max(0.01, hi - lo);
-  for (let i = 0; i < s.length; i++) data[i] = Math.round((s[i] - lo) * k);
-  return { kind: 'height', gw: im.w, gh: im.h, data, masked: false };
+/** The grey level that best splits a picture into dark and light (Otsu's method). */
+export function autoThreshold(im) {
+  const H = new Float64Array(256); let n = 0, sum = 0; for (let i = 0; i < im.L.length; i++) { const v = Math.round((im.L[i] * im.A[i] + 1 - im.A[i]) * 255); H[v]++; n++; sum += v; }
+  let w = 0, s = 0, best = -1, a = 127, b = 127; for (let t = 0; t < 255; t++) { w += H[t]; s += t * H[t]; if (!w || w === n) continue; const d = s / w - (sum - s) / (n - w), q = w * (n - w) * d * d; if (q > best * (1 + 1e-9)) { best = q; a = b = t; } else if (q >= best * (1 - 1e-9)) b = t; }
+  return Math.min(0.95, Math.max(0.05, ((a + b) / 2 + 0.5) / 255));
 }
-/** Outlines of dark (or light) areas, in pixels with Y up, as smooth contours. */
-export function trace(im, { threshold, invert, smooth }) {
+/**
+ * Outlines of dark (or light) areas, in pixels with Y up, as smooth contours.
+ * specks: smallest area to keep, in pixels; tol: how far the curve may stray from the picture; corners: 0 rounds everything, 1 keeps every kink; holes: false fills them.
+ */
+export function trace(im, { threshold, invert, smooth, specks = 12, tol = 0.45, corners = 0.5, holes = true }) {
+  const sharp = 0.1 + 0.9 * corners;
   const v = new Float32Array(im.L.length);
   for (let i = 0; i < v.length; i++) { const q = im.L[i] * im.A[i] + (1 - im.A[i]) * (invert ? 0 : 1); v[i] = invert ? q - threshold : threshold - q; }
   const f = blur(v, im.w, im.h, Math.max(1, Math.round(smooth || 0)));
-  return contours(f, im.w, im.h).filter((p) => Math.abs(area(p)) > 12).map((p) => {
-    const q = simplifyClosed(p, 0.45).map((z) => [z[0], im.h - z[1]]), n = q.length;
+  const found = contours(f, im.w, im.h), turn = found.length ? Math.sign(area(found.reduce((a, b) => (Math.abs(area(b)) > Math.abs(area(a)) ? b : a)))) : 1; // the largest outline is never a hole
+  return found.filter((p) => Math.abs(area(p)) > specks && (holes || area(p) * turn > 0)).map((p) => {
+    const q = simplifyClosed(p, tol).map((z) => [z[0], im.h - z[1]]), n = q.length;
     return { closed: true, n: q.map((b, i) => { // smooth joins, but keep real corners
       const a = q[(i + n - 1) % n], c = q[(i + 1) % n], la = dist(a, b), lc = dist(b, c), tx = c[0] - a[0], ty = c[1] - a[1], T = Math.hypot(tx, ty) || 1;
       const cos = ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / (la * lc || 1);
-      if (cos < 0.55) return [b[0], b[1], b[0], b[1], b[0], b[1]];
+      if (cos < sharp) return [b[0], b[1], b[0], b[1], b[0], b[1]];
       const i1 = la / 3 / T, o1 = lc / 3 / T;
       return [b[0], b[1], b[0] - tx * i1, b[1] - ty * i1, b[0] + tx * o1, b[1] + ty * o1];
     }) };

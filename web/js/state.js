@@ -3,6 +3,9 @@ import { MACHINES, TOOLS, MATERIALS, recommend } from './core/library.js';
 import { worldPolys, matrix, boxOf, fitText, loadFont, addFont, hasFont, FONTS } from './core/shapes.js';
 import { bounds } from './core/geom.js';
 import { handle } from './worker.js';
+import { cutInfo } from './core/depth.js';
+import { solid, assetId, asAsset } from './art/index.js';
+import { nameBits, cleanBit, savedCut } from './core/bits.js';
 
 const subs = {};
 export const on = (e, f) => { e.split(' ').forEach((k) => (subs[k] = subs[k] || []).push(f)); };
@@ -12,10 +15,12 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 
 // ---------- settings (this computer) ----------
 const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch (e) { return d; } };
-export const settings = load('millfly.settings', { units: 'mm', theme: 'auto', machine: clone(MACHINES[0]), tools: clone(TOOLS), plate: 15, baud: 115200, jogStep: 1, jogFeed: 1500, snap: true, quality: 'auto', seen: false, tips: {}, tested: null, change: { park: true, lift: 30, sound: true, notify: true } });
+export const settings = load('millfly.settings', { units: 'mm', theme: 'auto', machine: clone(MACHINES[0]), tools: clone(TOOLS), sets: [], plate: 15, baud: 115200, jogStep: 1, jogFeed: 1500, snap: true, quality: 'auto', seen: false, advanced: false, tips: {}, tested: null, change: { park: true, lift: 30, sound: true, notify: true } });
 if (settings.machine.id === 'ttc4050') settings.machine = clone(MACHINES[0]); // an early preset that was really the TTC6050
 if (!settings.surfacer) { settings.surfacer = true; if (!settings.tools.some((t) => t.id === 's25')) settings.tools.unshift(clone(TOOLS.find((t) => t.id === 's25'))); } // bit added in a later version
-export function saveSettings() { try { localStorage.setItem('millfly.settings', JSON.stringify(settings)); } catch (e) { /* private mode */ } emit('settings'); }
+for (const t of settings.tools) if (t.auto === undefined) t.auto = TOOLS.some((q) => q.id === t.id && q.name === t.name); // names nobody typed follow the units
+nameBits(settings.tools, settings.units);
+export function saveSettings() { nameBits(settings.tools, settings.units); try { localStorage.setItem('millfly.settings', JSON.stringify(settings)); } catch (e) { /* private mode */ } emit('settings'); }
 /** The bit with this id, or a common end mill when it is gone. */
 export const toolById = (id) => settings.tools.find((t) => t.id === id) || settings.tools.find((t) => t.id === 't3175') || settings.tools.find((t) => t.kind === 'end' && t.d <= 8) || settings.tools[0];
 export const material = () => MATERIALS.find((m) => m.id === S.doc.stock.mat) || MATERIALS[0];
@@ -84,7 +89,7 @@ export async function ensureFonts() {
 export const selBox = (list = selected()) => { const b = list.map(boxOf); return b.length ? bounds(b.map((q) => [[q.x0, q.y0], [q.x1, q.y1]])) : null; };
 
 // ---------- files ----------
-const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+export const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
 const unb64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < u.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
 export function serialize() {
   const used = new Set(S.doc.objects.flatMap((o) => [o.asset, o.font]).filter(Boolean)), as = {};
@@ -97,13 +102,15 @@ export function deserialize(text, keepDirty) {
   if (d.app !== 'millfly' || !Array.isArray(d.objects)) throw new Error('This is not a Millfly project');
   for (const id in d.assets || {}) { const a = d.assets[id]; putAsset(id, a.kind === 'font' ? { ...a, data: unb64(a.data) } : { ...a, data: new Uint16Array(unb64(a.data)) }); }
   const added = [], ops = Array.isArray(d.ops) ? d.ops : [];
-  for (const t of Array.isArray(d.bits) ? d.bits : []) if (t && t.id && t.d > 0 && typeof t.name === 'string' && ['end', 'ball', 'v', 'drill'].includes(t.kind) && !settings.tools.some((q) => q.id === t.id)) { settings.tools.push(clone(t)); added.push(t.name); }
+  for (const q of Array.isArray(d.bits) ? d.bits : []) { const t = cleanBit(q); if (t && !settings.tools.some((x) => x.id === t.id)) { settings.tools.push(t); added.push(t.name); } }
   let missing = '';
   for (const o of ops) for (const k of ['tool', 'clear']) if (o[k] && !settings.tools.some((t) => t.id === o[k])) { missing = toolById('').name; if (k === 'tool') o.tool = toolById('').id; else delete o.clear; }
   delete d.assets; delete d.app; delete d.bits; d.ops = ops;
   setDoc(d, keepDirty); if (added.length) saveSettings();
   return { added, missing };
 }
+/** Put the clipart pictures of a design or an object list in place, as finely as they will be cut. */
+export async function loadClips(ids) { for (const id of new Set(ids)) { const k = assetId(id); if (!assets.has(k)) putAsset(k, asAsset(await solid(id, 420))); } }
 export function putAsset(id, a) { assets.set(id, a); if (a.kind === 'height') post({ kind: 'asset', asset: id, data: a }); }
 
 // Autosave to IndexedDB (projects with 3D models outgrow localStorage).
@@ -129,11 +136,19 @@ export function addOp(type, targets) {
   const ids = targets || selected().filter((o) => (/3d$/.test(type) ? is3D(o) : o.type !== 'relief')).map((o) => o.id);
   const op = { id: uid(), type, name: OPS[type].name, on: true, targets: ids, climb: true, ...clone(OPS[type].d) };
   if (!settings.tools.some((t) => t.id === op.tool)) op.tool = ((type === 'vcarve' && settings.tools.find((t) => t.kind === 'v')) || (type === 'drill' && settings.tools.find((t) => t.kind === 'drill')) || toolById('')).id;
-  S.doc.ops.push(op); S.op = op.id;
+  setBit(op, op.tool); S.doc.ops.push(op); S.op = op.id;
   return op;
 }
-export function speeds(op, tool = toolById(op.tool), over = op) {
-  const r = recommend(tool, material(), settings.machine, op.type);
+/** Give a toolpath another bit: its own speeds are dropped, and the step saved with the bit is taken over. */
+export function setBit(op, id) {
+  Object.assign(op, { tool: id, feed: null, plunge: null, rpm: null, doc: null });
+  const step = savedCut(toolById(id), S.doc.stock.mat).step; if (step && ['pocket', 'surface', 'rough3d'].includes(op.type)) op.stepover = Math.min(step, op.type === 'surface' ? 0.9 : 0.5);
+  return op;
+}
+/** Speeds of a toolpath: its own values, then those saved with the bit, then the suggestion. `auto` leaves out its own values. */
+export function speeds(op, tool = toolById(op.tool), over = op, mat = material()) {
+  const r = recommend(tool, mat, settings.machine, op.type), c = savedCut(tool, mat.id);
+  for (const k of ['feed', 'plunge', 'rpm', 'doc']) if (c[k]) { r[k] = k === 'doc' && op.type === 'surface' ? Math.min(c.doc, r.doc) : c[k]; r.saved = true; } // flattening always takes thin layers
   return { feed: over.feed || r.feed, plunge: over.plunge || r.plunge, rpm: over.rpm || r.rpm, doc: over.doc || r.doc, auto: r };
 }
 export const depthOf = (op) => (op.through ? S.doc.stock.t + 0.2 : op.depth || 0);
@@ -143,6 +158,12 @@ export function modelOf(o) {
   if (o.type === 'relief') { const m = matrix(o); if (o.fx) { m[0] *= -1; m[1] *= -1; } if (o.fy) { m[2] *= -1; m[3] *= -1; } return { ...base, kind: 'map', asset: o.asset, m, w: o.w, h: o.h, invert: !!b.invert }; }
   return { ...base, kind: 'body', polys: worldPolys(o, 0.02).closed, profile: b.profile || 'dome', angle: b.angle || 45 };
 }
+/** Depth, passes and what is left below a toolpath. `result` is the calculation it belongs to. */
+export const cutOf = (op, result = S.result) => { const tool = toolById(op.tool); return cutInfo(op, { depth: depthOf(op), t: S.doc.stock.t, doc: speeds(op).doc, tool, deep: result && result.deep ? result.deep[op.id] : undefined, held: result && result.tabs ? result.tabs[op.id] : undefined }); };
+/** Run f as if `doc` were the open project. Nothing is announced or saved; f must not wait for anything. */
+export function withDoc(doc, f) { const was = S.doc, op = S.op; S.doc = doc; try { return f(); } finally { S.doc = was; S.op = op; } }
+/** Calculate one toolpath of a project that is not open. */
+export const tryOut = (doc, op) => call(withDoc(doc, () => { const r = request(); return { ...r, ops: r.ops.filter((o) => o.id === op.id) }; }));
 export const origin = () => (S.doc.zero.xy === 'c' ? [S.doc.stock.w / 2, S.doc.stock.h / 2] : [0, 0]);
 export const zShift = () => (S.doc.zero.z === 'bottom' ? S.doc.stock.t : 0);
 function request() {

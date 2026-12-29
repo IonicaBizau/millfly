@@ -1,20 +1,24 @@
 // Millfly: wires the canvas, panels, 3D playback, files and machine together.
-import { S, on, emit, settings, saveSettings, toolById, blank, assets, selected, select, commit, undo, redo, canUndo, canRedo, setDoc, latest, add, selBox, serialize, deserialize, putAsset, saveNow, loadAutosave, resetHistory, snapshot, OPS, addOp, is3D, uid, jobBounds, origin, zShift, rebuild, modelSurface, changed, ensureFonts, objById, material } from './state.js';
+import { S, b64, on, emit, settings, saveSettings, toolById, blank, assets, selected, select, commit, undo, redo, canUndo, canRedo, setDoc, latest, add, selBox, serialize, deserialize, putAsset, saveNow, loadAutosave, resetHistory, snapshot, OPS, addOp, is3D, uid, jobBounds, origin, zShift, rebuild, modelSurface, changed, ensureFonts, objById, material } from './state.js';
 import { worldPolys, worldContours, boxOf, pathObject, fitText, addFont, loadFont, hasFont } from './core/shapes.js';
-import { gallery, surfacing, useTemplate, welcome } from './wizard.js';
+import { gallery, wizards, useTemplate, welcome } from './wizard.js';
 import { TEMPLATES } from './core/gallery.js';
 import { Checker } from './core/check.js';
-import { MACHINES, KIND_NAMES } from './core/library.js';
+import { MACHINES } from './core/library.js';
 import { bounds, inside, clamp, bilinear, mapContour, flatten } from './core/geom.js';
 import { importSVG, importDXF, exportSVG } from './io/vector.js';
 import { parseMesh, meshToMap } from './io/mesh.js';
-import { readImage, imageToMap, trace } from './io/image.js';
+import { readImage } from './io/image.js';
+import { readPNG16, readPGM, readASC, shrink } from './io/heightmap.js';
 import { Grbl, RT } from './grbl/controller.js';
 import { allowAlerts, callOut, hush } from './alert.js';
 import { native, callNative, onNative, NativePort, WebPort, VirtualPort, hasSerial } from './grbl/ports.js';
 import { waits, h, icon, ibtn, btn, num, pick, toggle, seg, toast, menu, closeMenu, dialog, fmt, unit, time } from './ui/dom.js';
 import { Editor, path2D, COLORS } from './ui/editor2d.js';
 import { View3D } from './ui/view3d.js';
+import { pictureDialog, shade } from './ui/picture.js';
+import { clipartDialog } from './ui/clipart.js';
+import { bitsDialog } from './ui/bits.js';
 import { initTest, testLive, testName } from './ui/test.js';
 import { initPanels, render, updateDRO, updateSim, TROUBLE, log, stateName } from './ui/panels.js';
 
@@ -69,7 +73,7 @@ const TOOLS = [['select', 'Select', 'V'], ['pen', 'Pen', 'P'], ['rect', 'Rectang
 function rail() {
   const r = (ic, l, f, o = {}) => h('button', { type: 'button', class: o.on ? 'on' : '', title: o.hint || l + (o.key ? ` (${o.key})` : ''), onclick: f, disabled: o.disabled }, icon(ic, 22), h('span', null, l));
   if (S.tab === 'toolpaths') $('rail').replaceChildren(...Object.entries(OPS).map(([k, o]) => r(k, o.name, () => { const op = addOp(k); app.sortOps(); commit(); emit('op'); if (!op.targets.length) toast('Click the shapes it should follow'); }, { hint: o.hint, disabled: !!S.external })));
-  else $('rail').replaceChildren(...TOOLS.map(([k, l, key]) => r(k, l, () => { if (app.three) { app.three = false; layout(); } editor.setTool(k); }, { on: editor.tool === k, key })), r('text', 'Text', () => app.addText(), { key: 'T' }), h('hr'), r('import', 'Import', () => app.importFile(), { hint: 'SVG, DXF, picture, STL, OBJ or G-code' }), r('magnet', settings.snap ? 'Snap on' : 'Snap off', () => { settings.snap = !settings.snap; saveSettings(); rail(); }, { on: settings.snap, hint: 'Snap to the grid and other shapes (hold ⌘ to skip)' }));
+  else $('rail').replaceChildren(...TOOLS.map(([k, l, key]) => r(k, l, () => { if (app.three) { app.three = false; layout(); } editor.setTool(k); }, { on: editor.tool === k, key })), r('text', 'Text', () => app.addText(), { key: 'T' }), h('hr'), r('wand', 'Wizards', () => app.wizards(), { hint: 'Flatten a board, cut a rectangle or circle, make rows of holes' }), r('clipart', 'Clipart', () => app.clipart(), { hint: 'Hundreds of ready-made pictures, 2D and 3D' }), r('import', 'Import', () => app.importFile(), { hint: 'SVG, DXF, picture, STL, OBJ or G-code' }), r('magnet', settings.snap ? 'Snap on' : 'Snap off', () => { settings.snap = !settings.snap; saveSettings(); rail(); }, { on: settings.snap, hint: 'Snap to the grid and other shapes (hold ⌘ to skip)' }));
 }
 on('tool', () => rail());
 app.addText = async () => {
@@ -112,18 +116,18 @@ app.suggest = () => {
 // ---------- files ----------
 const slug = () => (S.doc.name || 'project').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'project';
 async function saveFile(name, data, type) {
-  if (native) { const p = await callNative('save', { name, text: data }); if (p) toast('Saved ' + p.split('/').pop(), 'good'); return !!p; }
+  if (native) { const p = await callNative('save', data instanceof Uint8Array ? { name, bytes: b64(data) } : { name, text: data }); if (p) toast('Saved ' + p.split('/').pop(), 'good'); return !!p; }
   const a = h('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); return true;
 }
 app.save = async () => { if (await saveFile(slug() + '.millfly', serialize(), 'application/json')) S.dirty = false; };
 app.emptySheet = () => { const prev = snapshot(); setDoc({ ...blank(), stock: S.doc.stock }); resetHistory(prev); app.tab('design'); saveNow(); };
 app.newDoc = () => gallery(app, app.emptySheet);
-app.surfacing = () => surfacing(app);
+app.wizards = () => wizards(app);
 const note = (t, c) => h('p.note', { class: c }, t);
 app.pickFile = (accept, multi) => new Promise((ok) => { const i = h('input', { type: 'file', accept, multiple: !!multi, style: 'display:none', onchange: () => { ok([...i.files]); i.remove(); } }); document.body.append(i); i.click(); });
 app.open = async () => { const [f] = await app.pickFile('.millfly,.json'); if (f) openAny(f); };
-app.importFile = async () => { for (const f of await app.pickFile('.svg,.dxf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.stl,.obj,.nc,.gcode,.tap,.ngc,.cnc,.millfly', true)) await openAny(f); };
-async function openAny(f) {
+app.importFile = async () => { for (const f of await app.pickFile('.svg,.dxf,.pgm,.asc,.png,.jpg,.jpeg,.webp,.gif,.bmp,.stl,.obj,.nc,.gcode,.tap,.ngc,.cnc,.millfly', true)) await openAny(f); };
+async function openAny(f, mode) {
   const ext = (/\.([^.]+)$/.exec(f.name) || [])[1] || '', base = f.name.replace(/\.[^.]+$/, '');
   try {
     if (/^(millfly|json)$/i.test(ext)) { const prev = snapshot(), n = deserialize(await f.text()); resetHistory(prev); app.tab('design'); saveNow(); toast('Opened ' + base, 'good'); if (n.added.length) toast('Added to your bits: ' + n.added.join(', '), '', 7000); if (n.missing) toast(`This project uses a bit you do not have. The ${n.missing} takes its place: check it under Toolpaths.`, 'bad'); }
@@ -131,7 +135,9 @@ async function openAny(f) {
     else if (/^svg$/i.test(ext)) place(importSVG(await f.text()), base);
     else if (/^dxf$/i.test(ext)) place(importDXF(await f.text()), base);
     else if (/^(stl|obj)$/i.test(ext)) await meshDialog(await f.arrayBuffer(), f.name);
-    else if (/^image\//.test(f.type) || /^(png|jpe?g|webp|gif|bmp)$/i.test(ext)) await imageDialog(f, base);
+    else if (/^image\//.test(f.type) || /^(png|jpe?g|webp|gif|bmp)$/i.test(ext)) await imageDialog(f, base, mode);
+    else if (/^pgm$/i.test(ext)) pictureDialog(shrink(readPGM(await f.arrayBuffer())), base, { ...into, mode: 'relief' });
+    else if (/^asc$/i.test(ext)) pictureDialog(shrink(readASC(await f.text())), base, { ...into, mode: 'relief' });
     else if (/^(ttf|otf|woff)$/i.test(ext)) await fontFile(f);
     else toast(`Millfly cannot open .${ext} files`, 'bad');
   } catch (e) { toast(`${f.name}: ${e.message}`, 'bad'); }
@@ -145,8 +151,8 @@ function place({ items, note: n }, name) {
   all = null; app.tab('design'); select(made.map((o) => o.id)); commit();
   toast(b.w > st.w || b.h > st.h ? `Added at its real size, ${fmt(b.w, 1)} × ${fmt(b.h, 1)} ${unit()}, which is larger than the material` : `Added, ${fmt(b.w, 1)} × ${fmt(b.h, 1)} ${unit()}`, 'good'); if (n) toast(n, '', 7000);
 }
-function relief(map, w, h0, height, name) {
-  const id = uid(); putAsset(id, map);
+function relief(map, w, h0, height, name, known) {
+  const id = known || uid(); if (!known) putAsset(id, map);
   const st = S.doc.stock, f = Math.min(1, (st.w * 0.9) / w, (st.h * 0.9) / h0), o = add({ type: 'relief', name, asset: id, x: st.w / 2, y: st.h / 2, w: w * f, h: h0 * f, body: { height: Math.min(height * f, st.t * 0.8), base: null, combine: 'max' } });
   if (!S.doc.ops.some((p) => p.type === 'rough3d')) { addOp('rough3d', [o.id]); addOp('finish3d', [o.id]); app.sortOps(); } else for (const p of S.doc.ops) if (/3d$/.test(p.type)) p.targets.push(o.id);
   S.op = null; app.tab('design'); select([o.id]); commit();
@@ -157,22 +163,21 @@ async function meshDialog(buf, name) {
   draw();
   dialog('Add 3D model', [cv, pick('Side to carve', [['z+', 'Top'], ['z-', 'Bottom'], ['y-', 'Front'], ['y+', 'Back'], ['x+', 'Right'], ['x-', 'Left']], axis, (v) => { axis = v; draw(); }), pick('File units', [[1, 'Millimetres'], [10, 'Centimetres'], [25.4, 'Inches'], [1000, 'Metres']], 1, (v) => { k = +v; draw(); }), size, note('A 3-axis machine carves from above, so undercuts are filled in. Models larger than the material are scaled down to fit.')], [['Cancel', null], ['Add model', () => { const m = meshToMap(tri, axis, 900); relief({ kind: 'height', gw: m.gw, gh: m.gh, data: m.data, masked: true }, m.w * k, m.h * k, m.d * k, name.replace(/\.[^.]+$/, '')); }, 'primary']]);
 }
-function shade(cv, m) {
-  const g2 = cv.getContext('2d'), s = Math.min(cv.width / m.gw, cv.height / m.gh), w = Math.floor(m.gw * s), hh = Math.floor(m.gh * s), im = g2.createImageData(w, hh), at = (x, y) => bilinear(m.data, m.gw, m.gh, x / s, y / s);
-  for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const v = at(x, y), l = clamp(0.62 + (v / 65535 - 0.5) * 0.3 - (at(x + 1, y) - at(x - 1, y) + at(x, y + 1) - at(x, y - 1)) / 16000, 0.12, 1), i = (y * w + x) * 4; im.data[i] = 225 * l; im.data[i + 1] = 190 * l; im.data[i + 2] = 150 * l; im.data[i + 3] = m.masked && !v ? 0 : 255; }
-  g2.clearRect(0, 0, cv.width, cv.height); g2.putImageData(im, (cv.width - w) / 2, (cv.height - hh) / 2);
+async function imageDialog(file, name, mode) {
+  const im = shrink((/png$/i.test(file.type || file.name) && (await readPNG16(await file.arrayBuffer()))) || (await readImage(file, 1200)));
+  pictureDialog(im, name, { ...into, mode: mode || (im.bits === 16 ? 'relief' : undefined) });
 }
-async function imageDialog(file, name) {
-  const im = await readImage(file), cv = h('canvas', { width: 320, height: 240 }), v = { mode: 'trace', threshold: 0.5, invert: false, smooth: 1, w: Math.min(S.doc.stock.w * 0.7, (S.doc.stock.h * 0.7 * im.w) / im.h) }, opts = h('div'); let cs = null, map = null, t = 0;
-  const draw = () => { clearTimeout(t); t = setTimeout(() => { if (v.mode === 'trace') { cs = trace(im, v); const g2 = cv.getContext('2d'), s = Math.min(cv.width / im.w, cv.height / im.h); g2.setTransform(1, 0, 0, 1, 0, 0); g2.fillStyle = '#fff'; g2.fillRect(0, 0, cv.width, cv.height); g2.setTransform(s, 0, 0, -s, (cv.width - im.w * s) / 2, (cv.height + im.h * s) / 2); g2.fillStyle = '#1f2329'; g2.fill(path2D(cs), 'evenodd'); g2.setTransform(1, 0, 0, 1, 0, 0); } else { map = imageToMap(im, { invert: v.invert, smooth: v.smooth }); shade(cv, map); } }, 40); };
-  const range = (l, k, a, b, st) => { const i = h('input', { type: 'range', min: a, max: b, step: st, value: v[k], oninput: () => { v[k] = +i.value; draw(); } }); return h('label.range', null, h('span', null, l), i); };
-  const ui = () => { opts.replaceChildren(...(v.mode === 'trace' ? [range('Threshold', 'threshold', 0.05, 0.95, 0.01), range('Smoothing', 'smooth', 1, 8, 1), toggle('Trace the light areas', v.invert, (x) => { v.invert = x; draw(); })] : [range('Smoothing', 'smooth', 0, 12, 1), toggle('Dark is high', v.invert, (x) => { v.invert = x; draw(); }), note('Works best with a depth map, where light means high. A normal photo gives a rough relief.')])); draw(); };
-  ui();
-  dialog('Add picture', [seg([['trace', 'Trace outlines'], ['relief', '3D relief']], v.mode, (m) => { v.mode = m; ui(); }), cv, opts, num('Width', 'len', () => v.w, (x) => { v.w = x; }, { min: 1 })], [['Cancel', null], ['Add', () => {
-    if (v.mode === 'trace') { cs = trace(im, v); if (!cs.length) { toast('No outlines found. Move the threshold.', 'bad'); return false; } const k = v.w / im.w; place({ items: [{ name, contours: cs.map((c) => mapContour(c, [k, 0, 0, k, 0, 0])) }] }, name); } else { map = imageToMap(im, { invert: v.invert, smooth: v.smooth }); relief(map, v.w, (v.w * im.h) / im.w, 5, name); }
-    return true;
-  }, 'primary']]);
-}
+const scaled = (cs, k) => cs.map((c) => mapContour(c, [k, 0, 0, k, 0, 0]));
+/** What the picture dialog does with its result. */
+const into = {
+  saveFile: (...a) => saveFile(...a), relief: (...a) => relief(...a),
+  trace: (cs, k, name) => place({ items: [{ name, contours: scaled(cs, k) }] }, name),
+  vcarve: (cs, k, name) => { place({ items: [{ name, contours: scaled(cs, k) }] }, name); addOp('vcarve', selected().map((o) => o.id)).name = `V-carve ${name}`.slice(0, 40); app.sortOps(); S.op = null; commit(); emit('op'); },
+};
+app.clipart = () => clipartDialog({
+  relief, shape: (contours, name, how) => { place({ items: [{ name, contours }] }, name); if (how === 'add') return; const op = addOp(how === 'cut' ? 'profile' : 'vcarve', selected().map((o) => o.id)); op.name = `${how === 'cut' ? 'Cut out' : 'V-carve'} ${name}`.slice(0, 40); app.sortOps(); S.op = null; commit(); emit('op'); },
+});
+app.importHeights = async () => { const [f] = await app.pickFile('.png,.jpg,.jpeg,.webp,.bmp,.pgm,.asc'); if (f) openAny(f, 'relief'); };
 async function fontFile(f, o) {
   const id = 'u' + uid(), data = await f.arrayBuffer(); addFont(id, data); putAsset(id, { kind: 'font', name: f.name, data });
   settings.fonts = (settings.fonts || []).filter((x) => hasFont(x[0])).concat([[id, f.name.replace(/\.[^.]+$/, '')]]); saveSettings();
@@ -189,13 +194,7 @@ app.viewCode = async () => { await latest(); const r = S.result; if (!r) return;
 app.closeExternal = () => { S.external = null; S.result = null; changed(); app.tab('design'); };
 
 // ---------- dialogs ----------
-app.toolLibrary = () => {
-  const box = h('div.tools'); let cur = null;
-  const draw = () => box.replaceChildren(h('div.list', null, settings.tools.map((t) => h('button.li', { type: 'button', class: t === cur ? 'on' : '', onclick: () => { cur = t; draw(); } }, bitIcon(t), h('span', null, t.name, h('small', null, KIND_NAMES[t.kind])))), btn('Add a bit', 'plus', () => { cur = { id: uid(), name: 'New end mill', kind: 'end', d: 4, flutes: 2, flute: 15 }; settings.tools.push(cur); saveSettings(); draw(); }, { class: 'wide' })), cur ? form(cur) : h('div.form', null, note('Choose a bit to change it, or add your own. Measure the cutting diameter with calipers for the best fit.')));
-  const form = (t) => { const n = h('input.title', { value: t.name, maxLength: 40, 'aria-label': 'Bit name', onchange: () => { t.name = n.value.trim() || KIND_NAMES[t.kind]; saveSettings(); draw(); } }), f = (l, k, kind, o) => num(l, kind, () => t[k], (v) => { t[k] = v; }, { ...o, done: saveSettings }); return h('div.form', null, n, pick('Type', Object.entries(KIND_NAMES), t.kind, (v) => { t.kind = v; if (v === 'v') { t.angle = t.angle || 60; t.tip = t.tip || 0; } saveSettings(); draw(); }), h('div.g2', null, f('Diameter', 'd', 'len', { min: 0.05, max: 80, digits: 3 }), t.kind === 'v' && f('Full angle', 'angle', 'deg', { min: 5, max: 170 }), t.kind === 'v' && f('Flat tip', 'tip', 'len', { min: 0, max: 10 }), f('Cutting edges', 'flutes', '', { min: 1, max: 8 }), f('Cutting length', 'flute', 'len', { min: 0.1, max: 150 })), settings.tools.length > 1 && btn('Delete this bit', 'trash', () => { settings.tools = settings.tools.filter((x) => x !== t); for (const p of S.doc.ops) { if (p.tool === t.id) p.tool = toolById('').id; if (p.clear === t.id) p.clear = ''; } cur = null; saveSettings(); commit(); draw(); })); };
-  draw(); dialog('Your bits', box, [['Done', null, 'primary']], { class: 'wide', closed: () => { changed(); render(true); } });
-};
-const bitIcon = (t) => { const c = h('canvas', { width: 28, height: 44 }), x = c.getContext('2d'), w = clamp(t.d * 2, 5, 22), m = 14, y = 40, L = m - w / 2, R = m + w / 2; c.style.cssText = 'width:14px;height:22px'; x.fillStyle = '#9aa3ad'; x.fillRect(m - 5, 2, 10, 14); x.fillStyle = '#d9a441'; x.beginPath(); x.moveTo(L, 15); x.lineTo(R, 15); if (t.kind === 'v') { const q = Math.min(24, w / 2 / Math.tan((t.angle * Math.PI) / 360)); x.lineTo(R, y - q); x.lineTo(m, y); x.lineTo(L, y - q); } else if (t.kind === 'ball') { x.lineTo(R, y - w / 2); x.arc(m, y - w / 2, w / 2, 0, Math.PI); } else if (t.kind === 'drill') { x.lineTo(R, y - 5); x.lineTo(m, y); x.lineTo(L, y - 5); } else { x.lineTo(R, y); x.lineTo(L, y); } x.fill(); return c; };
+app.toolLibrary = () => bitsDialog({ pickFile: app.pickFile, saveFile, closed: () => render(true) });
 app.machineSettings = () => {
   const m = settings.machine, box = h('div'), f = (l, k, kind, o) => num(l, kind, () => m[k], (v) => { m[k] = v; delete m.read; delete m.guess; }, { min: 1, ...o, done: saveSettings });
   const draw = () => box.replaceChildren(pick('Machine', MACHINES.map((q) => [q.id, q.name]).concat(MACHINES.some((q) => q.id === m.id) ? [] : [[m.id, m.name]]), m.id, (v) => { for (const k of Object.keys(m)) delete m[k]; Object.assign(m, JSON.parse(JSON.stringify(MACHINES.find((q) => q.id === v)))); saveSettings(); draw(); }), m.read ? note('These values were read from your machine.') : m.guess ? note('No published data sheet was found for this model, so these are starting values. The real ones are read from the machine when you connect.', 'warn') : '',
@@ -205,7 +204,7 @@ app.machineSettings = () => {
 };
 app.menu = () => menu($('more'), [
   { icon: 'download', label: 'Export G-code', do: app.exportGcode, disabled: !S.result || !S.result.programs.length || !!S.external }, { icon: 'download', label: 'Export drawing as SVG', do: app.exportSVG, disabled: !S.doc.objects.length }, '-',
-  { icon: 'plane', label: 'Surfacing wizard', do: () => app.surfacing() }, { icon: 'bits', label: 'Your bits', do: app.toolLibrary }, { icon: 'settings', label: 'Machine', do: app.machineSettings }, { icon: 'check', label: 'Test the machine', do: () => app.testMachine() }, '-',
+  { icon: 'finish3d', label: 'Import a height map', hint: 'Picture, 16-bit PNG, PGM or terrain grid', do: () => app.importHeights() }, { icon: 'clipart', label: 'Clipart', do: () => app.clipart() }, { icon: 'wand', label: 'Wizards', do: () => app.wizards() }, { icon: 'bits', label: 'Your bits', do: app.toolLibrary }, { icon: 'settings', label: 'Machine', do: app.machineSettings }, { icon: settings.advanced ? 'check' : null, label: 'Advanced mode', hint: 'Shows every setting', do: () => { settings.advanced = !settings.advanced; saveSettings(); toast(settings.advanced ? 'Advanced mode is on' : 'Advanced mode is off'); } }, { icon: 'check', label: 'Test the machine', do: () => app.testMachine() }, '-',
   { icon: settings.units === 'mm' ? 'check' : null, label: 'Millimetres', do: () => { settings.units = 'mm'; saveSettings(); } }, { icon: settings.units === 'in' ? 'check' : null, label: 'Inches', do: () => { settings.units = 'in'; saveSettings(); } }, '-',
   ...[['auto', 'Match the system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => ({ icon: settings.theme === k ? 'check' : null, label: l, do: () => { settings.theme = k; saveSettings(); theme(); } })), '-',
   ...[['auto', 'Automatic 3D detail'], ['low', 'Faster 3D'], ['high', 'Finer 3D']].map(([k, l]) => ({ icon: settings.quality === k ? 'check' : null, label: l, do: () => { settings.quality = k; saveSettings(); view.sim = null; resetSim(); target(); } })), '-',
