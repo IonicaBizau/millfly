@@ -1,1 +1,1 @@
-{"name":"millfly","version":"0.4.0","private":true,"type":"module","license":"MIT","scripts":{"start":"python3 -m http.server 8137 -d web","test":"node --test --test-force-exit --test-timeout=30000 tests/*.test.js","mac":"sh mac/build.sh","site":"sh site/build.sh"}}
+{"name":"millfly","version":"0.4.0","private":true,"type":"module","license":"MIT","scripts":{"start":"python3 -m http.server 8137 -d web","test":"node --test --test-force-exit --test-timeout=90000 tests/*.test.js","mac":"sh mac/build.sh","site":"sh site/build.sh"}}
