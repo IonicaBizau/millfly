@@ -31,13 +31,13 @@
     <div class="acts"><a class="btn primary" href="app/">Open in the browser</a><a class="btn" id="down" href="#get">Download the app</a></div>
     <small>The browser version needs no install and no account. Use Chrome or Edge to connect a machine.</small>
   </div>
-  <div><img src="img/carve/28.webp" width="1240" height="1005" alt="A flower carved in 3D into a wooden board" id="board" fetchpriority="high"></div>
+  <div class="stage"><img src="img/carve.webp" width="1240" height="1005" alt="A flower carved in 3D into a wooden board" id="board" fetchpriority="high"><span class="hint glass" id="hint" hidden>Drag to turn it</span></div>
 </div></div>
 <div class="bar"><div class="w glass">
-  <button id="play" type="button" aria-label="Play"><svg class="a" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l12 7-12 7z"/></svg><svg class="b" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button>
+  <button id="play" type="button" aria-label="Play" disabled><svg class="a" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l12 7-12 7z"/></svg><svg class="b" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button>
   <output id="step" aria-live="off">Finished</output>
-  <div class="track"><div class="segs" aria-hidden="true"><i style="flex:463;background:#7a5be0"></i><i style="flex:1786;background:#2b8a3e"></i><i style="flex:80;background:#e8590c"></i></div><input id="scrub" type="range" min="0" max="1" step="0.001" value="1" autocomplete="off" aria-label="Position in the job"></div>
-  <output id="time" aria-live="off">39 min / 39 min</output>
+  <div class="track"><div class="segs" aria-hidden="true"><i style="flex:528;background:#7a5be0"></i><i style="flex:1368;background:#2b8a3e"></i><i style="flex:78;background:#e8590c"></i></div><input id="scrub" type="range" min="0" max="1" step="0.001" value="1" autocomplete="off" aria-label="Position in the job" disabled></div>
+  <output id="time" aria-live="off">33 min / 33 min</output>
 </div></div>
 
 <div class="wall" id="designs"><section class="w glass rise">

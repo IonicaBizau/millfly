@@ -36,6 +36,9 @@ header .btn{min-height:40px;padding:6px 16px;font-size:15px;margin-left:6px;whit
 
 .hero{overflow:hidden}
 .hero .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:0;min-height:min(680px,calc(100vh - 170px));padding-block:20px}
+.stage{position:relative}.stage canvas,#board{display:block;width:100%;height:auto;aspect-ratio:1240/1005}.stage canvas{cursor:grab;touch-action:pan-y;outline-offset:-8px}.stage canvas.held{cursor:grabbing}
+.hint{position:absolute;right:6%;bottom:5%;padding:6px 14px;border-radius:99px;font-size:14px;font-weight:500;color:var(--soft);pointer-events:none;transition:opacity .5s}.hint.gone{opacity:0}
+#play:disabled,#scrub:disabled{opacity:.5;cursor:default}
 .hero p{font-size:19px;margin:22px 0 28px;max-width:32em}
 .acts{display:flex;flex-wrap:wrap;gap:10px}
 .hero small{display:block;margin-top:16px;font-size:14px;color:var(--soft)}
