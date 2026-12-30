@@ -1,43 +1,11 @@
 // The installed app used to start at this address: send it on to where the app is now.
 if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) location.replace('app/');
 
-// The board at the top is one real job, cut by the app's own simulator and drawn in 3D (hero3d.js). You can turn it.
-// Until that has loaded, and where there is no WebGL, a picture of the finished piece stands in.
-const $ = (id) => document.getElementById(id), scrub = $('scrub'), play = $('play'), last = $('board'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let hero = null, raf = 0, touched = false;
+const $ = (id) => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function show(p, moving) {
-  if (!hero) return;
-  hero.seek(p, moving);
-  const s = p * hero.total, step = p >= 1 ? 'Finished' : hero.steps.filter((q) => q.at <= s).pop().name, min = (v) => Math.round(v / 60);
-  $('step').textContent = step; $('time').textContent = `${min(s)} min / ${min(hero.total)} min`;
-  scrub.style.setProperty('--p', p * 100 + '%'); scrub.setAttribute('aria-valuetext', `${min(s)} minutes, ${step}`);
-}
-function stop() { cancelAnimationFrame(raf); raf = 0; play.classList.remove('on'); play.setAttribute('aria-label', 'Play'); }
-function start() {
-  let p = +scrub.value >= 1 ? 0 : +scrub.value, t = 0; play.classList.add('on'); play.setAttribute('aria-label', 'Pause');
-  const go = (now) => { p = Math.min(1, p + (t ? Math.min(100, now - t) / 9000 : 0)); t = now; scrub.value = p; show(p, true); if (p < 1) raf = requestAnimationFrame(go); else stop(); };
-  raf = requestAnimationFrame(go);
-}
-play.addEventListener('click', () => { touched = true; if (raf) stop(); else start(); });
-scrub.addEventListener('input', () => { touched = true; stop(); show(+scrub.value); });
-async function live() {
-  const cv = document.createElement('canvas'), hint = $('hint'), small = Math.min(screen.width, screen.height) < 700 || (navigator.deviceMemory || 8) < 4;
-  cv.width = 2; cv.height = 2; cv.tabIndex = 0; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', last.alt + '. Drag it, or use the arrow keys, to turn it.');
-  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0'; last.parentNode.append(cv); // sized like the picture, and unseen until it shows the same thing
-  try {
-    const { hero3d } = await import('./hero3d.js');
-    hero = await hero3d(cv, 'carve/job.json', { cells: small ? 380000 : 900000, calm, onturn: () => hint.classList.add('gone') });
-  } catch (e) { cv.remove(); document.querySelector('.bar').hidden = true; return; } // the picture stays
-  cv.style.cssText = ''; last.replaceWith(cv); hint.hidden = false;
-  document.querySelector('.segs').replaceChildren(...hero.steps.map((q, i, l) => { const b = document.createElement('i'); b.style.cssText = `flex:${Math.round(((l[i + 1] || { at: hero.total }).at - q.at))};background:${['#7a5be0', '#2b8a3e', '#e8590c'][i % 3]}`; return b; }));
-  play.disabled = scrub.disabled = false; show(1);
-  if (!calm && !touched && scrollY < innerHeight / 2) start();
-}
-if (document.readyState === 'complete') live(); else addEventListener('load', live);
-
-// The first download button is for the computer this page is open on.
+// The first download button is for the computer this page is open on, and so is the window frame round the screenshot.
 const os = /Windows/.test(navigator.userAgent) ? 'Windows' : /Android|iPhone|iPad|CrOS/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 ? '' : /Mac OS/.test(navigator.userAgent) ? 'Mac' : /Linux/.test(navigator.userAgent) ? 'Linux' : '';
+if (os === 'Windows') $('win').classList.add('windows'); // the window in the picture looks like the visitor's own
 const mine = os && document.querySelector(`[data-os="${os}"]`); if (mine) { $('down').href = mine.href; $('down').textContent = 'Download for ' + os; $('down').dataset.tip = mine.dataset.tip; }
 
 // Ask for a donation once the download is on its way.
