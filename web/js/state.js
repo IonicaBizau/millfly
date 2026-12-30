@@ -149,6 +149,8 @@ export function addOp(type, targets) {
   setBit(op, op.tool); S.doc.ops.push(op); S.op = op.id;
   return op;
 }
+/** The usual step of a toolpath. A ball nose needs a finer one in a pocket, or it leaves ridges on the floor. */
+export const usualStep = (op) => (op.type === 'pocket' && toolById(op.tool).kind === 'ball' ? 0.15 : OPS[op.type].d.stepover);
 /** The step saved for this toolpath's bit in a material, if any. */
 function savedStep(op, mat) { if (op.stepover === undefined) return null; const c = savedCut(toolById(op.tool), mat), v = c[cutKey(op.type, 'stepover')] || (op.type === 'surface' && c.step); return v ? Math.min(v, op.type === 'surface' || op.type === 'finish3d' ? 0.9 : 0.5) : null; }
 
@@ -186,7 +188,7 @@ export const tunedFor = (op) => (toolById(op.tool).cuts || {})[S.doc.stock.mat] 
 /** Back to the suggestions: forget what is remembered for this bit in this material. */
 export function forget(op) {
   const t = toolById(op.tool), mat = S.doc.stock.mat; if (t.cuts) { delete t.cuts[mat]; if (!Object.keys(t.cuts).length) delete t.cuts; }
-  for (const o of S.doc.ops) if (o.tool === op.tool) { for (const k of TUNE.slice(0, 4)) o[k] = null; if (o.stepover !== undefined) o.stepover = savedStep(o, mat) || OPS[o.type].d.stepover || o.stepover; }
+  for (const o of S.doc.ops) if (o.tool === op.tool) { for (const k of TUNE.slice(0, 4)) o[k] = null; if (o.stepover !== undefined) o.stepover = savedStep(o, mat) || usualStep(o) || o.stepover; }
   trail.clear(); commit(); saveSettings();
 }
 /** Change the material. Every toolpath takes the values remembered for its bit in it. Returns true when a toolpath had values of its own. */
@@ -194,7 +196,7 @@ export function setMaterial(id) {
   const was = S.doc.stock.mat; if (id === was) return false; let own = false;
   for (const op of S.doc.ops) for (const k of TUNE.slice(0, 4)) if (op[k]) { own = true; if (!((toolById(op.tool).cuts || {})[was] || {})[cutKey(op.type, k)]) keep(op, was, k, op[k]); } // from before values were remembered
   const steps = S.doc.ops.map((op) => savedStep(op, was)); S.doc.stock.mat = id;
-  S.doc.ops.forEach((op, i) => { setBit(op, op.tool); if (steps[i] && op.stepover === steps[i] && !savedStep(op, id)) op.stepover = OPS[op.type].d.stepover; });
+  S.doc.ops.forEach((op, i) => { setBit(op, op.tool); if (steps[i] && op.stepover === steps[i] && !savedStep(op, id)) op.stepover = usualStep(op); });
   commit(); return own;
 }
 /** Add a material, or change one: { id?, name, like, color }. Returns its id. */
@@ -213,8 +215,9 @@ export function deleteMaterial(id) {
 
 /** Give a toolpath another bit: its own speeds are dropped, and the step saved with the bit is taken over. */
 export function setBit(op, id) {
+  const before = usualStep(op);
   Object.assign(op, { tool: id, feed: null, plunge: null, rpm: null, doc: null });
-  const step = savedStep(op, S.doc.stock.mat); if (step) op.stepover = step;
+  const step = savedStep(op, S.doc.stock.mat); if (step) op.stepover = step; else if (usualStep(op) !== before) op.stepover = usualStep(op);
   return op;
 }
 /** Speeds of a toolpath: its own values, then those saved with the bit, then the suggestion. `auto` leaves out its own values. */

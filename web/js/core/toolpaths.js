@@ -23,6 +23,12 @@ export function profileAt(tool, q) {
   return 0;
 }
 
+/** Widest step, in mm, at which a ball nose leaves only low ridges on a pocket floor. The bit also crosses that floor at speed, so they have to stay low. */
+export function ballStep(tool, depth = Infinity) {
+  const r = tool.d / 2, h = Math.min(0.3, r * 0.2, depth / 2);
+  return Math.sqrt(Math.max(0, 2 * r * h - h * h));
+}
+
 export function levels(from, to, doc) {
   const n = Math.max(1, Math.ceil((from - to) / Math.max(0.01, doc) - 1e-6)), out = [];
   for (let i = 1; i <= n; i++) out.push(from + ((to - from) * i) / n);
@@ -386,7 +392,8 @@ export function clearRegion(centre, { z0 = 0, z1, doc, step, ramp, climb, finish
 
 function pocketRegion(region, op, warnings) {
   const { tool, depth, doc, stepover, ramp, climb, allowance, clearTool, clear } = op;
-  const r = tool.d / 2, z1 = -depth, step = clamp(stepover, 0.02, 0.5) * tool.d, sections = [];
+  const ball = tool.kind === 'ball', r = ball ? radiusAt(tool, depth) : tool.d / 2, z1 = -depth, sections = []; // a shallow ball nose cuts narrower than its size
+  const step = ball ? Math.max(0.02, Math.min(clamp(stepover, 0.02, 0.5) * tool.d, ballStep(tool, depth))) : clamp(stepover, 0.02, 0.5) * tool.d;
   const wall = offset(region, -r);
   const lost = parts(region).filter((p) => !offset(p, -r).length).length;
   if (lost) warnings.push(`${lost} area${lost > 1 ? 's are' : ' is'} narrower than the ${tool.name}`);

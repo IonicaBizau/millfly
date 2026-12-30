@@ -45,3 +45,8 @@ test('materials from a file are checked', () => {
   assert.deepEqual(cleanMaterial({ ...ok, like: 'x', color: 'red;' }), { ...ok, like: 'pine', color: '#c9a26b' });
   deserialize(JSON.stringify({ app: 'millfly', objects: [], stock: { mat: 'unknown9' } })); assert.equal(S.doc.stock.mat, 'pine');
 });
+
+test('a ball nose gets a finer step in a pocket, and a flat bit the usual one again', () => {
+  const o = open('pocket', 't6'); setBit(o, 'b3'); assert.equal(o.stepover, 0.15); setBit(o, 't6'); assert.equal(o.stepover, 0.45);
+  setBit(o, 'b3'); edit(o, 'stepover', 0.1); forget(o); assert.equal(o.stepover, 0.15);
+});

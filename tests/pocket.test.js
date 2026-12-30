@@ -37,3 +37,20 @@ test('a deep pocket is cut without leaving it between layers', () => {
   each(carve(write(res), 200000), (x, y, z) => { if (x > 60.4 && x < 69.6 && y > 50.4 && y < 59.6) assert.equal(z, 0, 'the island is untouched'); });
   assert.ok(res.sections[0].cuts.some((c) => c.pts.some((p) => p[3])), 'some crossings stay in the pocket');
 });
+
+const ballNose = (d) => ({ id: 'b' + d, name: d + 'mm ball nose', kind: 'ball', d });
+test('a ball nose clears the small spaces after a flat bit', () => {
+  const shape = [rect(20, 20, 60, 50), rect(79, 40, 40, 4)]; // a wide area with a narrow slot
+  const res = run({ type: 'pocket', tool: ballNose(3), clearTool: em(10), stepover: 0.15, allowance: 0.15 }, shape);
+  assert.deepEqual(res.sections.map((s) => s.tool.kind), ['end', 'ball']);
+  const s = carve(write(res)), inn = G.insideIndex(G.union(shape));
+  each(s, (x, y, z) => { if (!inn(x, y)) { if (z !== 0) assert.ok(edgeDist(G.union(shape), x, y) < 0.4, `outside ${x},${y}: ${z}`); } else assert.ok(z >= -6.01, 'never too deep'); });
+  assert.ok(Math.abs(at(s, 50, 45) + 6) < 0.01, 'flat in the middle');
+  for (const x of [90, 100, 110]) assert.ok(at(s, x, 42) < -5.85, `slot at ${x}: ${at(s, x, 42)}`);
+});
+test('a ball nose alone leaves only low ridges, however wide the step', () => {
+  for (const d of [3, 6]) for (const [depth, stepover] of [[6, 0.15], [6, 0.5], [1, 0.5]]) {
+    const shape = [rect(30, 30, 50, 40)], s = carve(write(run({ type: 'pocket', tool: ballNose(d), depth, stepover, allowance: 0.15 }, shape)));
+    each(s, (x, y, z) => { const e = edgeDist(shape, x, y); if (G.pointInPoly(x, y, shape[0])) { if (e > d / 2 + 0.5) assert.ok(z < -depth + 0.36 && z > -depth - 0.01, `floor ${x},${y}: ${z}, bit ${d}, depth ${depth}`); } else if (e > 0.4) assert.equal(z, 0); });
+  }
+});
