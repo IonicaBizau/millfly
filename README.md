@@ -15,6 +15,10 @@
   <a href="https://paypal.me/ionicabizau">Donate</a>
 </p>
 
+<p align="center">
+  Have a laser too? <a href="https://ionicabizau.github.io/kerfly/">Kerfly</a> is Millfly's sister app for GRBL lasers (<a href="https://github.com/IonicaBizau/kerfly">source</a>).
+</p>
+
 ![A flower being carved in the 3D simulation](site/img/shots/simulate.webp)
 
 <p align="center"><a href="https://ionicabizau.github.io/millfly/#screenshots"><b>More screenshots on the website</b></a></p>

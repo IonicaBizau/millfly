@@ -68,6 +68,7 @@ section{padding-block:clamp(48px,7vw,96px)}
 
 .get{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:36px}
 .card{padding:28px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}.card p{color:var(--soft);font-size:16px;margin-bottom:8px}.card>.btn,.card .acts{margin-top:auto}
+.also{padding-block:0 clamp(8px,2vw,24px)}.sis{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 40px;padding:clamp(24px,4vw,44px);border-radius:28px}.sis h2{font-size:clamp(24px,2.6vw,32px)}.sis .lead{margin-top:10px}.sis div{flex:1 1 420px}
 .give{padding-block:clamp(24px,4vw,56px)}
 .give section{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px 60px;align-items:center;padding:clamp(28px,5vw,64px);border-radius:32px;color:#fff;background:linear-gradient(135deg,rgba(194,74,8,.95),rgba(152,52,2,.95));border-color:rgba(255,255,255,.28);box-shadow:0 30px 70px -30px rgba(170,60,4,.75),inset 0 1px 0 rgba(255,255,255,.35)}
 .give section::before{opacity:1;background:radial-gradient(520px circle at var(--mx,85%) var(--my,0%),rgba(255,255,255,.22),transparent 65%)}
