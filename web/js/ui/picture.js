@@ -1,8 +1,7 @@
 // Adding a picture: V-carve it, trace it, or turn it into a height map.
-import { S, settings, saveSettings } from '../state.js';
+import { S, settings, saveSettings, matById } from '../state.js';
 import { trace, autoThreshold } from '../io/image.js';
 import { RELIEF, pictureToMap, photoLines, writePNG16 } from '../io/heightmap.js';
-import { MATERIALS } from '../core/library.js';
 import { path2D } from './editor2d.js';
 import { bilinear, clamp } from '../core/geom.js';
 import { polyContours } from '../core/shapes.js';
@@ -24,7 +23,7 @@ export function pictureDialog(im, name, o) {
   const cv = h('canvas', { width: 960, height: 660, role: 'img', 'aria-label': 'Preview' }), src = h('canvas', { width: 240, height: 165, role: 'img', 'aria-label': 'The picture' }), opts = h('div.form'), size = h('p.note', { role: 'status' }); let t = 0;
   { const g = src.getContext('2d'), s = Math.min(240 / im.w, 165 / im.h), w = Math.max(1, Math.floor(im.w * s)), hh = Math.max(1, Math.floor(im.h * s)), d = g.createImageData(w, hh); for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const q = Math.min(im.h - 1, Math.floor(y / s)) * im.w + Math.min(im.w - 1, Math.floor(x / s)), i = (y * w + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = im.L[q] * 255; d.data[i + 3] = im.A[q] * 255; } g.putImageData(d, (240 - w) / 2, (165 - hh) / 2); }
   const outlines = () => (v.mode === 'vcarve' && v.style === 'lines' ? polyContours(photoLines(im, v)) : trace(im, v)), map = () => pictureToMap(im, v.r);
-  const wood = (MATERIALS.find((m) => m.id === st.mat) || MATERIALS[0]).rgb.map((c) => `rgb(${c.map((q) => Math.round(q * 255)).join()})`);
+  const wood = matById(st.mat).rgb.map((c) => `rgb(${c.map((q) => Math.round(q * 255)).join()})`);
   const draw = () => { clearTimeout(t); t = setTimeout(() => {
     size.textContent = `${fmt(v.w, 1)} × ${fmt((v.w * im.h) / im.w, 1)} ${unit()}${v.mode === 'relief' ? `, up to ${fmt(v.height)} ${unit()} high` : ''}`;
     if (v.mode === 'relief') { shade(cv, map()); return; }

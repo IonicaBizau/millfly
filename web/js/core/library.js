@@ -32,6 +32,16 @@ export const MATERIALS = [
   { id: 'alu', name: 'Aluminium', chip: 0.3, doc: 0.07, plunge: 0.15, grain: 3, rgb: [[0.77, 0.79, 0.81], [0.71, 0.73, 0.75]] },
   { id: 'brass', name: 'Brass', chip: 0.25, doc: 0.05, plunge: 0.15, grain: 3, rgb: [[0.83, 0.69, 0.38], [0.77, 0.62, 0.32]] },
 ];
+/** A material someone made: it cuts like one of the built-in ones until its own speeds are saved. */
+export function fullMaterial(m) {
+  const like = MATERIALS.find((q) => q.id === m.like) || MATERIALS[0], c = [1, 3, 5].map((i) => parseInt(m.color.slice(i, i + 2), 16) / 255);
+  return { ...like, id: m.id, name: m.name, like: like.id, color: m.color, own: true, rgb: [c, c.map((v) => v * (like.grain ? 0.72 : 0.94))] };
+}
+/** A safe copy of a material from a file, or null when it is not usable. */
+export function cleanMaterial(m) {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(m.id) || MATERIALS.some((q) => q.id === m.id) || typeof m.name !== 'string' || !m.name.trim()) return null;
+  return { id: m.id, name: m.name.trim().slice(0, 40), like: MATERIALS.some((q) => q.id === m.like) ? m.like : 'pine', color: /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#c9a26b' };
+}
 export const KIND_NAMES = { end: 'End mill', ball: 'Ball nose', v: 'V-bit', drill: 'Drill' };
 
 const nice = (v, s) => Math.max(s, Math.round(v / s) * s);

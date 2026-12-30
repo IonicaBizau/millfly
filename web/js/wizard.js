@@ -1,11 +1,11 @@
 // Guided start: wizards with a live preview, and the gallery of built-in designs.
-import { S, settings, saveSettings, blank, setDoc, add, addOp, snapshot, resetHistory, saveNow, commit, select, toolById, cutOf, withDoc, tryOut, modelOf, emit, loadClips } from './state.js';
+import { S, settings, saveSettings, matById, materialItems, blank, setDoc, add, addOp, snapshot, resetHistory, saveNow, commit, select, toolById, cutOf, withDoc, tryOut, modelOf, emit, loadClips } from './state.js';
 import { CLIPS, solid, assetId } from './art/index.js';
 import { surfaceJob, shapeJob, holesJob, holesSize, holeBits, drills, sheetFor } from './jobs.js';
 import { TEMPLATES, GROUPS, defaults, design } from './core/gallery.js';
 import { surface } from './core/relief.js';
 import { mat } from './core/geom.js';
-import { MATERIALS, MACHINES } from './core/library.js';
+import { MACHINES } from './core/library.js';
 import { h, btn, num, pick, seg, toggle, dialog, icon, fmt, unit, time, toast } from './ui/dom.js';
 import { path2D, COLORS } from './ui/editor2d.js';
 import { sideView, depthText } from './ui/section.js';
@@ -37,7 +37,7 @@ const scaleOf = (cv, st) => { const pad = 84, W = cv.width - pad - 30, H = cv.he
 /** The sheet from above: what is removed, the path of the bit, and the main sizes. */
 function topView(cv, { doc, op, ids }, r) {
   const W = cv.width, H = cv.height, st = doc.stock, { k, ox, oy } = scaleOf(cv, st);
-  const g = cv.getContext('2d'), rgb = (c, m = 1) => `rgb(${c.map((q) => Math.round(q * m * 255)).join()})`, [face, dark] = (MATERIALS.find((m) => m.id === st.mat) || MATERIALS[0]).rgb, css = (n) => getComputedStyle(cv).getPropertyValue(n).trim();
+  const g = cv.getContext('2d'), rgb = (c, m = 1) => `rgb(${c.map((q) => Math.round(q * m * 255)).join()})`, [face, dark] = matById(st.mat).rgb, css = (n) => getComputedStyle(cv).getPropertyValue(n).trim();
   const reset = () => g.setTransform(1, 0, 0, 1, 0, 0), place = () => g.setTransform(k, 0, 0, -k, ox, oy), mine = doc.objects.filter((o) => ids.includes(o.id)), sheet = () => { const p = new Path2D(); p.rect(0, 0, st.w, st.h); return p; };
   reset(); g.globalAlpha = 1; g.clearRect(0, 0, W, H); place(); g.fillStyle = rgb(face); g.fill(sheet());
   g.lineWidth = 1.5 / k; g.strokeStyle = rgb(dark, 0.7); g.globalAlpha = 0.6; for (const o of doc.objects) if (!ids.includes(o.id)) g.stroke(path2D(worldContours(o)));
@@ -121,7 +121,7 @@ export function surfacing(app) {
   wizard('Flatten a surface', [
     { title: 'What', body: (draw) => [h('div.choices', null, Object.entries(JOBS).map(([k, [l, t, ic]]) => h('button.choice', { type: 'button', class: v.job === k ? 'on' : '', 'aria-pressed': String(v.job === k), onclick: () => { set(k); draw(); see.update(); } }, icon(ic, 24), h('span', null, h('strong', null, l), t))))] },
     { title: 'Size', body: () => [h('div.g2', null, len('Width (X)', 'w', { max: 3000 }), len('Depth (Y)', 'h', { max: 3000 }), len(v.job === 'bed' ? 'Spoilboard thickness' : 'Thickness now', 't', { max: 300, title: 'Measure at the thickest spot' }), v.job === 'thick' ? len('Thickness you need', 'to', { max: 300 }) : len('Remove in total', 'cut', { max: 20 })),
-      v.job !== 'bed' && pick('Material', MATERIALS.map((q) => [q.id, q.name]), v.mat, put('mat')),
+      v.job !== 'bed' && pick('Material', materialItems(), v.mat, put('mat')),
       note(v.job === 'bed' ? 'The area starts 10 mm smaller than your machine can reach, so the bit stays clear of the end stops. Make sure there are no screws or clamps in it.' : v.job === 'thick' ? 'Z zero will be on the machine bed, so the board comes out at this thickness.' : 'Remove at least the height difference between the highest and lowest spot.')], ok: gate(problem, 1) },
     { title: 'Bit', body: () => [pick('Bit', mills().map((t) => [t.id, t.name]), v.tool.id, (x) => { v.tool = settings.tools.find((t) => t.id === x); see.update(); }), seg([['x', 'Rows along X'], ['y', 'Rows along Y']], v.dir, put('dir'), { label: 'Direction' }), seg([[0.5, 'Fine'], [0.7, 'Normal'], [0.85, 'Fast']], v.step, put('step'), { label: 'Finish' }),
       note('A wide bit is much quicker. Follow the grain where you can. Use only a bit you really have: its shank must fit your collet, up to 7 mm on the TTC6050.')] },
@@ -136,7 +136,7 @@ function sheetStep(v, see, size, problem, bit = () => 0) {
   return { title: 'Material', ok: gate(problem, 1), body: (draw) => [
     S.doc.objects.length && seg([[false, 'New project'], [true, 'Add to the open one']], v.into, (x) => { v.into = x; draw(); see.update(); }, { label: 'Where to put it' }),
     v.into ? [h('div.g2', null, num('Middle from the left', 'len', () => v.x ?? S.doc.stock.w / 2, (x) => { v.x = x; see.update(); }), num('Middle from the front', 'len', () => v.y ?? S.doc.stock.h / 2, (x) => { v.y = x; see.update(); })), note(`The sheet is ${fmt(S.doc.stock.w)} × ${fmt(S.doc.stock.h)} × ${fmt(S.doc.stock.t)} ${unit()}. You can still drag the shape afterwards.`)]
-      : [h('div.g2', null, pick('Material', MATERIALS.map((q) => [q.id, q.name]), v.mat, (x) => { v.mat = x; see.update(); }), len('Thickness', 't', { min: 0.1, max: 300 }), auto('Sheet width', 'sw', 'w'), auto('Sheet depth', 'sh', 'h')), note('Measure the thickness: it decides how deep the bit goes. The grey sheet size leaves room for clamps.')]].flat() };
+      : [h('div.g2', null, pick('Material', materialItems(), v.mat, (x) => { v.mat = x; see.update(); }), len('Thickness', 't', { min: 0.1, max: 300 }), auto('Sheet width', 'sw', 'w'), auto('Sheet depth', 'sh', 'h')), note('Measure the thickness: it decides how deep the bit goes. The grey sheet size leaves room for clamps.')]].flat() };
 }
 const stockOf = (v, s, bit) => { const a = sheetFor(s.w, s.h, bit); return v.into ? S.doc.stock : { w: v.sw || a.w, h: v.sh || a.h, t: v.t, mat: v.mat }; };
 /** Does something of this size, at its place, fit the sheet and the machine? */
@@ -204,7 +204,7 @@ const sketch = new Map(), fetchFor = async (t, v) => { await Promise.all(t.fonts
 /** Draw a design as it will look when cut: grain, depth and, for reliefs, real shading. */
 function picture(cv, r) {
   const W = cv.width, Hh = cv.height, pad = W * 0.05, k = Math.min((W - 2 * pad) / r.stock.w, (Hh - 2 * pad) / r.stock.h), ox = (W - r.stock.w * k) / 2, oy = (Hh + r.stock.h * k) / 2;
-  const rgb = (c, m = 1) => `rgb(${c.map((q) => Math.round(Math.min(1, q * m) * 255)).join()})`, [face, dark] = (MATERIALS.find((m) => m.id === r.stock.mat) || MATERIALS[0]).rgb;
+  const rgb = (c, m = 1) => `rgb(${c.map((q) => Math.round(Math.min(1, q * m) * 255)).join()})`, [face, dark] = matById(r.stock.mat).rgb;
   const lay = document.createElement('canvas'); lay.width = W; lay.height = Hh;
   const g = lay.getContext('2d'), place = () => g.setTransform(k, 0, 0, -k, ox, oy), shape = (o) => path2D(worldContours(o)), rule = (o) => (o.type === 'text' ? 'nonzero' : 'evenodd');
   place();

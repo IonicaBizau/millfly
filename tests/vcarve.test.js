@@ -25,3 +25,9 @@ test('v-carve with a flat floor and clearing bit', () => {
     });
   }
 });
+
+test('v-carve: clean-up lines next to each other are one cut, and short dead ends need no lift', () => {
+  const sq = rect(40, 40, 40, 40), res = run({ type: 'vcarve', tool: V, depth: 2, doc: 3, stepover: 0.03, clearTool: em(3.175), feed: 1500 }, [sq]), v = res.sections[1].cuts;
+  assert.ok(v.length <= 8, `${v.length} cuts with the V-bit for a square`); // four corners to clean, then the outline with its corners
+  const s = carve(write(res)); each(s, (x, y, z) => { if (x > 43 && x < 77 && y > 43 && y < 77) assert.ok(Math.abs(z + 2) < 0.03, `floor ${x},${y}: ${z}`); if (x < 39.7 || x > 80.3 || y < 39.7 || y > 80.3) assert.equal(z, 0); });
+});

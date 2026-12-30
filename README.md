@@ -15,7 +15,9 @@
   <a href="https://paypal.me/ionicabizau">Donate</a>
 </p>
 
-![A flower being carved in the 3D simulation](site/img/simulate.webp)
+![A flower being carved in the 3D simulation](site/img/shots/simulate.webp)
+
+<p align="center"><a href="https://ionicabizau.github.io/millfly/#screenshots"><b>More screenshots on the website</b></a></p>
 
 ## Get it
 
@@ -33,20 +35,12 @@ right-click it and choose *Open*).
 [Millfly-Linux.AppImage](https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.AppImage) for others. To connect a machine, your user has to be in the `dialout` group: run
 `sudo usermod -aG dialout $USER`, then log out and in again.
 
-## Start from a design
+## What it does
 
-There are 1,073 adjustable designs, from signs, clocks and coasters to puzzles, cutting boards and 3D pictures. Change the sizes, the
-wood and any lettering. In most of them you can also swap the picture.
+**Start from a design.** There are 1,073 adjustable designs, from signs, clocks and coasters to puzzles, cutting boards and 3D
+pictures. Change the sizes, the wood and any lettering. The clipart library adds 858 outlines and 861 3D reliefs, with search.
 
-![Signs, a clock, coasters, a puzzle and other designs](site/img/designs.webp)
-
-The clipart library has 858 outlines and 861 3D reliefs, with search. V-carve them, cut them out or carve them in 3D.
-
-![The clipart library](site/img/clipart.webp)
-
-## Or draw your own
-
-![The drawing sheet with a workshop sign](site/img/design.webp)
+**Or draw your own.**
 
 - **Draw:** shapes, pen and point editing, text with the included fonts or your own, join, cut away, overlap, offset and snapping.
 - **Import:** SVG, DXF, STL, OBJ, pictures, and height maps as PNG, PGM or ESRI ASCII grids.
@@ -54,30 +48,22 @@ The clipart library has 858 outlines and 861 3D reliefs, with search. V-carve th
 - **Go 3D:** any outline can become a dome, bevel or raised shape and be merged with models and height maps.
 - **Follow a wizard:** flatten a board or the spoilboard, cut an exact rectangle or circle, or make rows of holes.
 
-## See how deep every cut goes
+**See how deep every cut goes.** Cut out with tabs, pocket, V-carve, engrave, drill, or rough and finish in 3D. Every toolpath shows
+its depth in the list, on the drawing and in a side view.
 
-![Toolpaths of the sign, with the depth in a side view](site/img/toolpaths.webp)
+**Waste little time.** The bit stays inside a pocket between layers, V-carved corners are cut without a lift for each one, and in 3D
+work the roughing bit finishes flat floors so the fine pass only covers the shaped parts.
 
-Cut out with tabs, pocket, V-carve, engrave, drill, or rough and finish in 3D. Every toolpath shows its depth in the list, on the
-drawing and in a side view.
+**Watch it first.** The simulation plays the actual G-code and removes the material as it goes. It warns about fast moves through
+material, cuts into the bed, a spindle that is off and bits that are too short. It also plays G-code from other programs.
 
-The simulation plays the actual G-code and removes the material as it goes. It warns about fast moves through material, cuts into the
-bed, a spindle that is off and bits that are too short. It also plays G-code from other programs.
+**Keep the bits you own.** Make collections in millimetres or inches, or start from a ready-made set. Each bit is drawn with its
+sizes. What you change in a toolpath is remembered for that bit in that material, and you can add materials of your own.
 
-## Keep the bits you own
-
-![The bit collection, with a drawing of a 6 mm end mill](site/img/bits.webp)
-
-Make collections in millimetres or inches, or start from a ready-made set. Each bit is drawn with its sizes, and you can save its
-speeds and pass depth for each material. Collections can be imported and exported.
-
-## Run the machine
-
-![The machine screen with its checklist and controls](site/img/machine.webp)
-
-A checklist takes you through homing, zeroing, the touch plate and tracing the outline. During the job you see live progress, can
-adjust the feed and spindle, and are guided through each bit change. For a new machine there are 13 checks, with a report to save. You
-can try all of it on the built-in practice machine.
+**Run the machine.** A checklist takes you through homing, zeroing, the touch plate and tracing the outline. During the job you see
+live progress and can adjust the feed and spindle. For a bit change the machine waits at the zero point, and you can move it to set
+Z where the surface is untouched. For a new machine there are 13 checks, with a report to save. You can try all of it on the
+built-in practice machine.
 
 Millfly is made for GRBL 1.1 and compatible controllers. The TwoTrees TTC6050 is the default, and there are presets for the TTC450 and
 the 3018. On connecting, the work area, speeds, acceleration and spindle range are read from the machine (`$$`) and replace the preset.

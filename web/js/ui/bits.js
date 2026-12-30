@@ -1,6 +1,6 @@
 // Your bits: collections, shapes and sizes, and the speeds saved with each bit.
-import { S, settings, saveSettings, toolById, commit, uid, changed, speeds } from '../state.js';
-import { KIND_NAMES, MATERIALS } from '../core/library.js';
+import { S, settings, saveSettings, toolById, commit, uid, changed, speeds, matById, materialItems, addMaterials } from '../state.js';
+import { KIND_NAMES } from '../core/library.js';
 import { SETS, bitName, cleanBit, sameBit, savedCut, bitShape } from '../core/bits.js';
 import { clamp } from '../core/geom.js';
 import { h, btn, ibtn, num, pick, dialog, menu, toast, fmt, unit, inch, waits } from './dom.js';
@@ -49,7 +49,7 @@ export function bitsDialog(o) {
     const [f] = await o.pickFile('.json'); if (!f) return;
     try {
       const d = JSON.parse(await f.text()); if (d.app !== 'millfly-bits' || !Array.isArray(d.bits)) throw new Error('it is not a Millfly bit collection');
-      let n = 0;
+      let n = 0; addMaterials(d.materials);
       for (const q of d.bits) { const t = cleanBit(q); if (!t || settings.tools.some((x) => x.id === t.id || (sameBit(x, t) && x.name === t.name))) continue; if (typeof q.set === 'string' && q.set.trim()) { t.set = q.set.trim().slice(0, 40); if (!settings.sets.includes(t.set)) settings.sets.push(t.set); } settings.tools.push(t); n++; }
       set = ''; save(); toast(n ? `${n} bit${n === 1 ? '' : 's'} added` : 'You already have all of these', n ? 'good' : '');
     } catch (e) { toast('Could not read this file: ' + e.message, 'bad'); }
@@ -58,7 +58,7 @@ export function bitsDialog(o) {
     { icon: 'group', label: 'New collection', do: () => newSet((n) => { set = n; cur = null; }) },
     set && { icon: null, label: `Rename “${set}”`, do: () => askName('Rename collection', set, (n) => { settings.sets = [...new Set(settings.sets.map((s) => (s === set ? n : s)))]; for (const t of settings.tools) if (t.set === set) t.set = n; set = n; save(); }) },
     set && { icon: 'trash', label: `Remove “${set}”`, hint: 'The bits themselves are kept', do: () => { settings.sets = settings.sets.filter((s) => s !== set); for (const t of settings.tools) if (t.set === set) delete t.set; set = ''; save(); } }, '-',
-    { icon: 'import', label: 'Import from a file', do: load }, { icon: 'download', label: set ? `Export “${set}”` : 'Export all bits', disabled: !shown().length, do: () => o.saveFile(`${set || 'Bits'}.json`, JSON.stringify({ app: 'millfly-bits', v: 1, bits: shown() }, null, 1), 'application/json') }]);
+    { icon: 'import', label: 'Import from a file', do: load }, { icon: 'download', label: set ? `Export “${set}”` : 'Export all bits', disabled: !shown().length, do: () => o.saveFile(`${set || 'Bits'}.json`, JSON.stringify({ app: 'millfly-bits', v: 1, bits: shown(), materials: settings.materials.filter((m) => shown().some((t) => (t.cuts || {})[m.id])) }, null, 1), 'application/json') }]);
   const small = (t) => `${t.auto && t.kind !== 'v' ? '' : fmt(t.d, 3) + ' ' + unit() + ', '}${t.flutes} edge${t.flutes === 1 ? '' : 's'}, cuts ${fmt(t.flute || 0)} ${unit()} deep${t.len ? `, ${fmt(t.len)} ${unit()} long` : ''}${t.cuts ? ', own speeds' : ''}`;
   function draw() {
     const top = (box.querySelector('.list') || {}).scrollTop || 0, l = shown();
@@ -73,15 +73,16 @@ export function bitsDialog(o) {
     const see = h('div.bitsee', null, bitPicture(t)), look = (q) => see.replaceChildren(bitPicture(q));
     const f = (l, k, kind, p) => num(l, kind, () => t[k], (v) => { if (v === null) delete t[k]; else t[k] = v; }, { ...p, done: save, live: () => look(t), typed: (v) => look({ ...t, [k]: v }) });
     const own = () => (t.cuts || {})[mat] || {}, put = (k, v) => { const c = { ...own(), [k]: v }; if (!v) delete c[k]; t.cuts = { ...t.cuts, [mat]: c }; if (!Object.keys(c).length) delete t.cuts[mat]; if (!Object.keys(t.cuts).length) delete t.cuts; };
-    const guess = (k) => { const all = mat === '*' ? {} : savedCut(t, '*'); if (all[k]) return all[k]; if (k === 'step') return 0.45; return speeds({ type: 'pocket' }, { ...t, cuts: null }, {}, mat === '*' ? undefined : MATERIALS.find((m) => m.id === mat)).auto[k]; };
+    const guess = (k) => { const all = mat === '*' ? {} : savedCut(t, '*'); if (all[k]) return all[k]; if (k === 'step') return 0.45; if (k === 'wide') return 0.7; if (k === 'fine') return t.kind === 'v' ? 0.03 : 0.12; if (k === 'thin') return speeds({ type: 'surface' }, { ...t, cuts: null }, {}, mat === '*' ? undefined : matById(mat)).auto.doc; return speeds({ type: 'pocket' }, { ...t, cuts: null }, {}, mat === '*' ? undefined : matById(mat)).auto[k]; };
     const s = (l, k, kind, p) => num(l, kind, () => own()[k], (v) => put(k, v), { ...p, done: save, auto: () => { const v = guess(k); return kind === 'len' ? fmt(v) : kind === 'speed' ? fmt(v, inch() ? 1 : 0) : kind === 'pct' ? Math.round(v * 100) : v; } });
     const memo = h('textarea', { rows: 2, maxLength: 500, value: t.note || '', placeholder: 'Shop, article number, what it is good for', 'aria-label': 'Notes', onchange: () => { t.note = memo.value.trim(); if (!t.note) delete t.note; saveSettings(); } });
     return h('div.form', null, h('div.phead', null, n, ibtn('Copy this bit', 'copy', () => { const c = JSON.parse(JSON.stringify(t)); c.id = uid(); if (!c.auto) c.name += ' copy'; settings.tools.push(c); cur = c; save(); }), settings.tools.length > 1 && ibtn('Delete this bit', 'trash', () => { settings.tools = settings.tools.filter((x) => x !== t); for (const p of S.doc.ops) { if (p.tool === t.id) p.tool = toolById('').id; if (p.clear === t.id) p.clear = ''; } cur = null; commit(); save(); })), see,
       h('div.g2', null, pick('Type', Object.entries(KIND_NAMES), t.kind, (v) => { t.kind = v; if (v === 'v') { t.angle = t.angle || 60; t.tip = t.tip || 0; } save(); }), pick('Collection', [['', 'None'], ...settings.sets.map((q) => [q, q]), [NEW, 'New collection…']], t.set || '', (v) => { if (v === NEW) { draw(); newSet((q) => { t.set = q; if (set) set = q; }); return; } if (v) t.set = v; else delete t.set; if (set) set = v; save(); }),
         f('Diameter', 'd', 'len', { min: 0.05, max: 80, digits: 3 }), f('Cutting length', 'flute', 'len', { min: 0.1, max: Math.min(150, t.len || 150) }), f('Full length', 'len', 'len', { min: t.flute || 0.1, max: 300, auto: () => 'Not set', title: 'From the tip to the end of the shank' }), t.kind === 'v' && f('Full angle', 'angle', 'deg', { min: 5, max: 170 }), t.kind === 'v' && f('Flat tip', 'tip', 'len', { min: 0, max: t.d }), f('Cutting edges', 'flutes', '', { min: 1, max: 8, digits: 0 })),
-      h('h3', null, 'Speeds'), pick('Used for', [['*', 'Every material'], ...MATERIALS.map((m) => [m.id, m.name + ((t.cuts || {})[m.id] ? ' (set)' : '')])], mat, (v) => { mat = v; draw(); }),
-      h('div.g2', null, s('Cutting', 'feed', 'speed', { min: 1, max: 20000 }), s('Plunging', 'plunge', 'speed', { min: 1, max: 20000 }), s('Spindle', 'rpm', '', { min: 1, max: 60000, suffix: 'rpm' }), s('Depth per pass', 'doc', 'len', { min: 0.02, max: 100 }), t.kind !== 'drill' && s('Step between passes', 'step', 'pct', { min: 0.01, max: 0.9 })),
-      note('Leave a field empty to let Millfly choose. Grey values are its suggestions.'), h('label.txt', null, h('span', null, 'Notes'), memo));
+      h('h3', null, 'Speeds'), pick('Used for', [['*', 'Every material'], ...materialItems((m) => m.name + ((t.cuts || {})[m.id] ? ' (set)' : ''))], mat, (v) => { mat = v; draw(); }),
+      h('div.g2', null, s('Cutting', 'feed', 'speed', { min: 1, max: 20000 }), s('Plunging', 'plunge', 'speed', { min: 1, max: 20000 }), s('Spindle', 'rpm', '', { min: 1, max: 60000, suffix: 'rpm' }), s('Depth per pass', 'doc', 'len', { min: 0.02, max: 100 }), t.kind !== 'drill' && s('Step between passes', 'step', 'pct', { min: 0.01, max: 0.9 }),
+        own().thin && s('Flattening, per pass', 'thin', 'len', { min: 0.02, max: 100 }), own().wide && s('Flattening, step', 'wide', 'pct', { min: 0.01, max: 0.9 }), own().fine && s('Finishing, step', 'fine', 'pct', { min: 0.001, max: 0.9 })),
+      note('What you change in a toolpath is saved here for its material. Leave a field empty to let Millfly choose.'), h('label.txt', null, h('span', null, 'Notes'), memo));
   }
   draw(); dialog('Your bits', box, [['Done', null, 'primary']], { class: 'xl', closed: () => { changed(); if (o.closed) o.closed(); } });
 }

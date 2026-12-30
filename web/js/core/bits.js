@@ -40,8 +40,9 @@ export function bitShape(t) {
   return { p, cut, len };
 }
 
-export const CUT = ['feed', 'plunge', 'rpm', 'doc', 'step'];
-const between = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? v : null), LIMIT = { feed: [1, 20000], plunge: [1, 20000], rpm: [1, 60000], doc: [0.02, 100], step: [0.01, 0.9] };
+// thin, wide: depth and step when flattening; fine: step of 3D finishing and V-carving. They differ too much from pockets to share a value.
+export const CUT = ['feed', 'plunge', 'rpm', 'doc', 'step', 'thin', 'wide', 'fine'];
+const between = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? v : null), LIMIT = { feed: [1, 20000], plunge: [1, 20000], rpm: [1, 60000], doc: [0.02, 100], step: [0.01, 0.9], thin: [0.02, 100], wide: [0.01, 0.9], fine: [0.001, 0.9] };
 /** A safe copy of a bit from a file, or null when it is not a usable bit. */
 export function cleanBit(t) {
   if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || typeof t.name !== 'string' || !Object.hasOwn(KIND_NAMES, t.kind) || !between(t.d, 0.01, 200)) return null;
@@ -49,11 +50,13 @@ export function cleanBit(t) {
   const len = between(t.len, o.flute, 400); if (len) o.len = len;
   if (t.kind === 'v') { o.angle = between(t.angle, 5, 170) || 60; o.tip = between(t.tip, 0, t.d) || 0; }
   if (typeof t.note === 'string' && t.note) o.note = t.note.slice(0, 500);
-  if (t.cuts && typeof t.cuts === 'object') for (const m of Object.keys(t.cuts).slice(0, 40)) { const c = {}; for (const k of CUT) { const v = between((t.cuts[m] || {})[k], ...LIMIT[k]); if (v !== null) c[k] = v; } if (/^[a-z*]{1,20}$/.test(m) && Object.keys(c).length) (o.cuts = o.cuts || {})[m] = c; }
+  if (t.cuts && typeof t.cuts === 'object') for (const m of Object.keys(t.cuts).slice(0, 300)) { const c = {}; for (const k of CUT) { const v = between((t.cuts[m] || {})[k], ...LIMIT[k]); if (v !== null) c[k] = v; } if (/^([a-z0-9]{1,20}|\*)$/.test(m) && Object.keys(c).length) (o.cuts = o.cuts || {})[m] = c; }
   return o;
 }
 /** Values saved with the bit: those for this material first, then those for every material. */
 export const savedCut = (t, mat) => ({ ...((t.cuts || {})['*'] || {}), ...((t.cuts || {})[mat] || {}) });
+/** Where a setting of a toolpath is saved with its bit. */
+export const cutKey = (type, k) => (k === 'doc' ? (type === 'surface' ? 'thin' : 'doc') : k === 'stepover' ? (type === 'surface' ? 'wide' : type === 'pocket' || type === 'rough3d' ? 'step' : 'fine') : k);
 export const sameBit = (a, b) => a.kind === b.kind && Math.abs(a.d - b.d) < 0.01 && (a.kind !== 'v' || (a.angle === b.angle && (a.tip || 0) === (b.tip || 0)));
 
 const end = (d, flute, flutes = 2) => ({ kind: 'end', d, flute, flutes }), ball = (d, flute) => ({ kind: 'ball', d, flute, flutes: 2 }), v = (angle, d, tip = 0) => ({ kind: 'v', angle, d, tip, flutes: tip ? 1 : 2, flute: Math.round((d / 2 / Math.tan((angle * Math.PI) / 360)) * 10) / 10 }), drill = (d) => ({ kind: 'drill', d, flute: Math.round(d * 8), flutes: 2 });

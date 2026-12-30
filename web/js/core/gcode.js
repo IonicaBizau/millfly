@@ -101,13 +101,15 @@ function program({ tool, sections, marks }, opt, index, total) {
     for (const c of s.cuts) {
       const p = c.pts.map((q) => [R(q[0] - ox), R(q[1] - oy), R(q[2]), q[3]]), a = p[0];
       const far = !pos || Math.hypot(pos[0] - a[0], pos[1] - a[1]) > 25;
-      if (!pos || Math.hypot(pos[0] - a[0], pos[1] - a[1]) > 0.002 || pos[2] < a[2] - 1e-6) {
+      const up = pos && Math.hypot(pos[0] - a[0], pos[1] - a[1]) <= 0.002 && pos[2] < a[2] - 1e-6; // the next cut starts right above: no need to lift out first
+      if (up) emit(0, null, null, a[2]);
+      else if (!pos || Math.hypot(pos[0] - a[0], pos[1] - a[1]) > 0.002) {
         emit(0, null, null, far ? opt.safeZ : opt.hopZ);
         emit(0, a[0], a[1], null);
       }
       const near = Math.min(opt.hopZ, (c.top || 0) + 0.5);
-      if (near > a[2] + 1e-6 && (!pos || pos[2] > near || far || true)) emit(0, null, null, near);
-      if (a[2] < near) emit(1, null, null, a[2], Math.round(s.plunge));
+      if (!up && near > a[2] + 1e-6) emit(0, null, null, near);
+      if (!up && a[2] < near) emit(1, null, null, a[2], Math.round(s.plunge));
       let run = [a];
       const flush = () => {
         if (run.length > 1) {

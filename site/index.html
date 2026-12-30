@@ -18,9 +18,9 @@
 <script type="module" src="site.js"></script>
 </head>
 <body>
-<header><div class="w">
+<header><div class="w glass">
   <a class="mark" href="./"><img src="icon.svg" width="32" height="32" alt="">Millfly</a>
-  <nav aria-label="Page"><a href="#designs">Designs</a><a href="#cutting">Cutting</a><a href="#get">Download</a><a class="ask" href="#donate">Donate</a><a href="https://github.com/IonicaBizau/millfly">GitHub</a></nav>
+  <nav aria-label="Page"><a href="#designs">Designs</a><a href="#features">Features</a><a href="#screenshots">Screenshots</a><a href="#get">Download</a><a class="ask" href="#donate">Donate</a><a href="https://github.com/IonicaBizau/millfly">GitHub</a></nav>
   <a class="btn primary" href="app/">Open the app</a>
 </div></header>
 <main>
@@ -33,14 +33,14 @@
   </div>
   <div><img src="img/carve/28.webp" width="1240" height="1005" alt="A flower carved in 3D into a wooden board" id="board" fetchpriority="high"></div>
 </div></div>
-<div class="bar"><div class="w">
+<div class="bar"><div class="w glass">
   <button id="play" type="button" aria-label="Play"><svg class="a" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l12 7-12 7z"/></svg><svg class="b" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2h4v14H3zM11 2h4v14h-4z"/></svg></button>
   <output id="step" aria-live="off">Finished</output>
   <div class="track"><div class="segs" aria-hidden="true"><i style="flex:463;background:#7a5be0"></i><i style="flex:1786;background:#2b8a3e"></i><i style="flex:80;background:#e8590c"></i></div><input id="scrub" type="range" min="0" max="1" step="0.001" value="1" autocomplete="off" aria-label="Position in the job"></div>
   <output id="time" aria-live="off">39 min / 39 min</output>
 </div></div>
 
-<div class="wall" id="designs"><section class="w">
+<div class="wall" id="designs"><section class="w glass rise">
   <h2>1,073 designs to start from</h2>
   <p class="lead">Change the sizes, the wood and any lettering. In most of them you can also swap the picture for another one from the clipart library.</p>
   <ul class="made">
@@ -69,37 +69,48 @@
   </div>
 </section></div>
 
-<section class="w" id="cutting">
-  <div class="pair">
-    <div><h2>See how deep every cut goes</h2><p class="lead">Each toolpath shows its depth on the drawing and in a side view, with its passes and what is left below. Cut out with tabs, pocket, V-carve, engrave, drill, or rough and finish in 3D.</p></div>
-    <img src="img/toolpaths.webp" width="1800" height="1125" alt="The toolpaths of a workshop sign, with the depth of the V-carving in a side view" class="shot" loading="lazy">
+<section class="w" id="features">
+  <h2 class="rise">From a drawing to a finished piece</h2>
+  <p class="lead rise">Cut out with tabs, pocket, V-carve, engrave, drill, or rough and finish in 3D. Everything from the first line to the last pass is in one window.</p>
+  <div class="feats rise">
+    <div class="feat glass" style="--c:#6a4bd0"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4l5 11 5-11h4"/></svg></i><h3>See how deep every cut goes</h3><p>Each toolpath shows its depth on the drawing and in a side view, with its passes and what is left below.</p></div>
+    <div class="feat glass" style="--c:#2b8a3e"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z"/></svg></i><h3>The preview plays the real G-code</h3><p>Material disappears as the bit moves, line by line. You are warned about fast moves through material and cuts into the bed.</p></div>
+    <div class="feat glass" style="--c:#d14e08"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8v5H8zM9 8v9l3 4 3-4V8M9 12l6-2M9 16l6-2"/></svg></i><h3>Keep the bits you own</h3><p>Type in the sizes and see each bit drawn to match. Add your own materials too.</p></div>
+    <div class="feat glass" style="--c:#1c7ed6"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i><h3>It remembers what works</h3><p>Change a speed or a depth in a toolpath and it is saved for that bit in that material.</p></div>
+    <div class="feat glass" style="--c:#c2255c"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v6l4 2M12 3a9 9 0 100 18 9 9 0 000-18z"/></svg></i><h3>Less time in the air</h3><p>The bit stays in a pocket between layers, and in 3D the roughing bit finishes flat floors, so the fine pass is much shorter.</p></div>
+    <div class="feat glass" style="--c:#0c8599"><i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V4M9 7l3-4 3 4M12 17l-5-3v-3M12 14l5-3V8M5.5 9.5h3v2h-3M15.5 6.500h3v2h-3"/></svg></i><h3>Then run the machine</h3><p>A checklist takes you through homing, zero and tracing the outline. Bit changes are guided, and you can try it all on a practice machine.</p></div>
   </div>
-  <div class="pair flip">
-    <div><h2>The preview plays the real G-code</h2><p class="lead">Material disappears as the bit moves, line by line. You are warned about fast moves through material, cuts into the bed, a spindle that is off and bits that are too short. It plays G-code from other programs too.</p></div>
-    <img src="img/simulate.webp" width="1800" height="1125" alt="A flower being carved in the 3D simulation, next to the current G-code line and the time left" class="shot" loading="lazy">
-  </div>
-  <div class="pair">
-    <div><h2>Keep the bits you own</h2><p class="lead">Type in the sizes, in millimetres or inches, and see the bit drawn to match. Save the speeds that work for each material and Millfly uses them the next time.</p></div>
-    <img src="img/bits.webp" width="1800" height="1536" alt="The bit collection, with a drawing of a 6 mm end mill and its sizes" class="shot" loading="lazy">
-  </div>
-  <div class="pair flip">
-    <div><h2>Then run the machine</h2><p class="lead">A checklist takes you through homing, setting zero and tracing the outline, and bit changes are guided. For a new machine there are 13 checks to go through first. You can try all of it on a built-in practice machine.</p></div>
-    <img src="img/machine.webp" width="1800" height="1125" alt="The machine screen: steps to get ready, the position of each axis and buttons to move" class="shot" loading="lazy">
+</section>
+
+<section class="w" id="screenshots">
+  <h2 class="rise">See it at work</h2>
+  <p class="lead rise">Choose a picture to look closer.</p>
+  <div class="gallery rise">
+    <a class="shot glass big" href="img/shots/simulate.webp"><img src="img/shots/simulate-s.webp" width="800" height="500" alt="A flower being carved in the 3D simulation, next to the current G-code line and the time left" loading="lazy"><span>Watch the job before you cut</span></a>
+    <a class="shot glass" href="img/shots/designs.webp"><img src="img/shots/designs-s.webp" width="800" height="500" alt="The design chooser with signs, a house number and a welcome sign" loading="lazy"><span>1,073 designs to start from</span></a>
+    <a class="shot glass" href="img/shots/design.webp"><img src="img/shots/design-s.webp" width="800" height="500" alt="The drawing sheet with a workshop sign, its material and its zero point" loading="lazy"><span>Draw on the sheet</span></a>
+    <a class="shot glass" href="img/shots/clipart.webp"><img src="img/shots/clipart-s.webp" width="800" height="500" alt="The clipart library with animal outlines" loading="lazy"><span>Clipart with search</span></a>
+    <a class="shot glass" href="img/shots/wizards.webp"><img src="img/shots/wizards-s.webp" width="800" height="500" alt="Wizards to flatten a surface, cut a rectangle or a circle, and make rows of holes" loading="lazy"><span>Wizards for common jobs</span></a>
+    <a class="shot glass" href="img/shots/bits.webp"><img src="img/shots/bits-s.webp" width="800" height="500" alt="The bit collection, with a drawing of a 6 mm end mill and its speeds" loading="lazy"><span>Your bits, drawn to size</span></a>
+    <a class="shot glass" href="img/shots/machine.webp"><img src="img/shots/machine-s.webp" width="800" height="500" alt="The machine screen: steps to get ready, the position of each axis and buttons to move" loading="lazy"><span>Run the machine</span></a>
+    <a class="shot glass" href="img/shots/bitchange.webp"><img src="img/shots/bitchange-s.webp" width="800" height="500" alt="The bit change box with buttons to set Z, use the touch plate and move the bit" loading="lazy"><span>Guided bit changes</span></a>
+    <a class="shot glass" href="img/shots/test.webp"><img src="img/shots/test-s.webp" width="800" height="500" alt="The 13 checks for a new machine, starting with the connection" loading="lazy"><span>Test a new machine</span></a>
+    <a class="shot glass big last" href="img/shots/toolpaths.webp"><img src="img/shots/toolpaths-s.webp" width="800" height="500" alt="The toolpaths of a workshop sign, with the depth of the V-carving in a side view" loading="lazy"><span>Every cut, with its depth</span></a>
   </div>
 </section>
 
 <section class="w" id="get">
-  <h2>Get Millfly</h2>
-  <p class="lead">Made for GRBL 1.1 and compatible controllers, with presets for the TwoTrees TTC6050, the TTC450 and the 3018. The work area and speeds are read from your machine when you connect.</p>
-  <div class="get">
-    <div class="card"><h3>In the browser</h3><p>Chrome and Edge on a computer can design and run the machine by USB. Safari and Firefox can design and export G-code.</p><a class="btn primary" href="app/">Open Millfly</a></div>
-    <div class="card"><h3>Windows</h3><p>For 64-bit Windows 10 and 11. If Windows shows a blue SmartScreen window, choose More info, then Run anyway.</p><a class="btn" data-os="Windows" data-tip="Open the file to install Millfly. If Windows shows a blue SmartScreen window, choose More info, then Run anyway." href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Windows.exe">Download for Windows</a></div>
-    <div class="card"><h3>Mac</h3><p>For Intel and Apple silicon, built for macOS 11 or newer. If macOS blocks it the first time, allow it in System Settings, under Privacy &amp; Security.</p><a class="btn" data-os="Mac" data-tip="If macOS blocks Millfly the first time, allow it in System Settings, under Privacy &amp; Security." href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip">Download for Mac</a></div>
-    <div class="card"><h3>Linux</h3><p>For 64-bit PCs. Take the .deb for Ubuntu, Debian and Mint, or the AppImage for others. To use USB, your user has to be in the dialout group.</p><div class="acts"><a class="btn" data-os="Linux" data-tip="To connect a machine, your user has to be in the dialout group: sudo usermod -aG dialout $USER" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.deb">Download .deb</a><a class="btn" data-tip="Make the file executable, then open it. To connect a machine, your user has to be in the dialout group: sudo usermod -aG dialout $USER" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.AppImage">Download AppImage</a></div></div>
+  <h2 class="rise">Get Millfly</h2>
+  <p class="lead rise">Made for GRBL 1.1 and compatible controllers, with presets for the TwoTrees TTC6050, the TTC450 and the 3018. The work area and speeds are read from your machine when you connect.</p>
+  <div class="get rise">
+    <div class="card glass"><h3>In the browser</h3><p>Chrome and Edge on a computer can design and run the machine by USB. Safari and Firefox can design and export G-code.</p><a class="btn primary" href="app/">Open Millfly</a></div>
+    <div class="card glass"><h3>Windows</h3><p>For 64-bit Windows 10 and 11. If Windows shows a blue SmartScreen window, choose More info, then Run anyway.</p><a class="btn" data-os="Windows" data-tip="Open the file to install Millfly. If Windows shows a blue SmartScreen window, choose More info, then Run anyway." href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Windows.exe">Download for Windows</a></div>
+    <div class="card glass"><h3>Mac</h3><p>For Intel and Apple silicon, built for macOS 11 or newer. If macOS blocks it the first time, allow it in System Settings, under Privacy &amp; Security.</p><a class="btn" data-os="Mac" data-tip="If macOS blocks Millfly the first time, allow it in System Settings, under Privacy &amp; Security." href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Mac.zip">Download for Mac</a></div>
+    <div class="card glass"><h3>Linux</h3><p>For 64-bit PCs. Take the .deb for Ubuntu, Debian and Mint, or the AppImage for others. To use USB, your user has to be in the dialout group.</p><div class="acts"><a class="btn" data-os="Linux" data-tip="To connect a machine, your user has to be in the dialout group: sudo usermod -aG dialout $USER" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.deb">Download .deb</a><a class="btn" data-tip="Make the file executable, then open it. To connect a machine, your user has to be in the dialout group: sudo usermod -aG dialout $USER" href="https://github.com/IonicaBizau/millfly/releases/latest/download/Millfly-Linux.AppImage">Download AppImage</a></div></div>
   </div>
 </section>
 
-<div class="give" id="donate"><section class="w">
+<div class="give" id="donate"><section class="w glass rise">
   <div><h2>Millfly is free, and donations help keep it going</h2><p>If it is useful in your workshop, please consider giving something back. Any amount helps me spend more time testing and improving it.</p></div>
   <div class="pay"><div class="sums"><a class="btn" href="https://paypal.me/ionicabizau/5USD">$5</a><a class="btn" href="https://paypal.me/ionicabizau/10USD">$10</a><a class="btn" href="https://paypal.me/ionicabizau/25USD">$25</a><a class="btn other" href="https://paypal.me/ionicabizau">Another amount</a></div><p>Opens PayPal.</p></div>
 </section></div>
@@ -110,6 +121,12 @@
   <div class="sums"><a class="btn" href="https://paypal.me/ionicabizau/5USD">$5</a><a class="btn" href="https://paypal.me/ionicabizau/10USD">$10</a><a class="btn" href="https://paypal.me/ionicabizau/25USD">$25</a><a class="btn other" href="https://paypal.me/ionicabizau">Another amount</a></div>
   <p class="tip" id="tip"></p>
   <form method="dialog"><button class="btn">Not now</button></form>
+</dialog>
+<dialog id="lb" aria-label="Screenshots">
+  <button class="lbb" id="lb-prev" type="button" aria-label="Previous picture"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <figure><img id="lb-img" alt="" width="1800" height="1125"><figcaption class="glass"><b id="lb-t"></b><span id="lb-d"></span><i id="lb-n"></i></figcaption></figure>
+  <button class="lbb" id="lb-next" type="button" aria-label="Next picture"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="lbb" id="lb-x" type="button" aria-label="Close" autofocus><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </dialog>
 <footer><div class="w"><span>Made by Ionică Bizău. MIT licence.</span><a href="https://github.com/IonicaBizau/millfly">Source code</a><a href="https://github.com/IonicaBizau/millfly/issues">Report a problem</a><a href="https://github.com/IonicaBizau/millfly/releases">Releases</a><a href="app/licenses.txt">Fonts and libraries</a></div></footer>
 </body>

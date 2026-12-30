@@ -137,6 +137,55 @@ const longestMid = (ring) => {
   return m;
 };
 
+// ---------- staying down ----------
+/** True when the straight way from a to b stays inside the region (rings, even-odd). Ends may lie on its edge. */
+export function wayInside(a, b, region) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  if (L < 1e-9) return true;
+  for (const t of [0.5, 0.15, 0.85]) if (!inside(a[0] + dx * t, a[1] + dy * t, region)) return false;
+  const e = Math.min(0.25, 0.01 / L); // crossings this close to an end are the end itself touching the edge
+  for (const p of region) for (let i = 0, n = p.length; i < n; i++) {
+    const c = p[i], d = p[(i + 1) % n], ex = d[0] - c[0], ey = d[1] - c[1], den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / den, u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / den;
+    if (t > e && t < 1 - e && u >= 0 && u <= 1) return false;
+  }
+  return true;
+}
+const HOP = 0.5; // how far the bit lifts off a cleared floor to cross it at speed
+/**
+ * Carry on from the end of `cut` to the start of `pts` over ground that is cleared down to `floor` everywhere inside
+ * `region`: across the floor when it is close, else a small lift and a fast move. False when the way is not free.
+ */
+function cross(cut, pts, region, floor) {
+  const e = cut.pts[cut.pts.length - 1], a = pts[0];
+  if (e[2] > floor + 1e-6 || a[2] > floor + 1e-6 || !wayInside(e, a, region)) return false;
+  if (!(dist(e, a) < 8 && Math.abs(e[2] - floor) < 1e-6 && Math.abs(a[2] - floor) < 1e-6)) cut.pts.push([e[0], e[1], floor + HOP, 1], [a[0], a[1], floor + HOP, 1]);
+  for (const p of pts) cut.pts.push(p);
+  return true;
+}
+/** Join cuts that follow each other where the way between them is over ground cleared down to `floor`. `before`: the cut made just before these. */
+export function stayDown(cuts, region, floor, before) {
+  const out = [];
+  let last = before;
+  for (const c of cuts) { if (last && cross(last, c.pts, region, floor)) continue; out.push(c); last = c; }
+  return out;
+}
+/** Join lines whose ends are within `gap` of each other into longer ones, turning lines around where that helps. ok(a, b): the way across is free. */
+export function chainLines(lines, gap, ok) {
+  const left = lines.map((l) => ({ l })), out = [];
+  let cur = null, p = [0, 0];
+  for (let n = 0; n < left.length; n++) {
+    let best = null, be = 0, bd = Infinity;
+    for (const q of left) if (!q.used) for (const e of [0, 1]) { const d = dist(p, e ? q.l[q.l.length - 1] : q.l[0]); if (d < bd) { bd = d; best = q; be = e; } }
+    best.used = true;
+    const pts = be ? best.l.slice().reverse() : best.l;
+    if (cur && bd <= gap && ok(p, pts[0])) cur.push(...(bd < 1e-6 ? pts.slice(1) : pts)); else out.push((cur = pts.slice()));
+    p = pts[pts.length - 1];
+  }
+  return out;
+}
+
 // ---------- ordering ----------
 /** Nearest-neighbour tour improved with 2-opt/or-opt style moves. Items need .a (start) and .b (end). */
 export function tour(items, from = [0, 0]) {
@@ -245,12 +294,26 @@ function zigzagLine(line, z1, doc, rampDeg) {
     z -= dz; fwd = !fwd;
   };
   if (L < 0.5) { pts.push([line[0][0], line[0][1], z1]); return { pts, top: 0 }; }
-  for (const lv of levels(0, z1, doc)) {
-    const maxDrop = L * slope;
-    while (z - lv > maxDrop + 1e-9) run(maxDrop);
-    if (z - lv > 1e-9) run(z - lv);
-  }
-  run(0); // clear the wedge left by the last ramp
+  const lv = levels(0, z1, doc), maxDrop = L * slope;
+  let wedge = false; // the last ramp left a slope behind
+  lv.forEach((t, k) => {
+    while (z - t > maxDrop + 1e-9) { run(maxDrop); wedge = true; }
+    const dz = z - t; if (dz <= 1e-9) return;
+    if (k < lv.length - 1 || dz / slope > L * 0.45) { run(dz); wedge = true; return; }
+    // Last layer: slide down backwards over the first stretch, then cut the whole line once. No second trip to clear the slope.
+    const p = fwd ? line : line.slice().reverse(), R = dz / slope, head = [];
+    let s = 0;
+    for (let i = 1; i < p.length && s < R; i++) {
+      const d = dist(p[i - 1], p[i]);
+      if (s + d >= R) { const q = (R - s) / d; head.push([p[i - 1][0] + (p[i][0] - p[i - 1][0]) * q, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * q, R]); } else head.push([p[i][0], p[i][1], s + d]);
+      s += d;
+    }
+    if (pts.length === 1) pts.length = 0; else for (const q of head) pts.push([q[0], q[1], z]); // a fresh cut starts at the top of the slope
+    for (let i = head.length - 1; i >= 0; i--) pts.push([head[i][0], head[i][1], z - dz * (1 - head[i][2] / R)]);
+    for (const q of p) pts.push([q[0], q[1], t]);
+    z = t; fwd = !fwd; wedge = false;
+  });
+  if (wedge) run(0); // clear the slope left by the last ramp
   return { pts, top: 0 };
 }
 
@@ -259,7 +322,7 @@ function zigzagLine(line, z1, doc, rampDeg) {
  * Clear every point reachable by the tool centre. `centre` is the region the centre may occupy.
  * Loops run from the middle outwards; each is entered from the one already cut.
  */
-export function clearRegion(centre, { z0 = 0, z1, doc, step, ramp, climb, finish }) {
+export function clearRegion(centre, { z0 = 0, z1, doc, step, ramp, climb, finish, under, from }) {
   const groups = [];
   for (const part of parts(centre)) {
     const rings = [];
@@ -276,6 +339,9 @@ export function clearRegion(centre, { z0 = 0, z1, doc, step, ramp, climb, finish
     if (!rings.length) continue;
     const cuts = [];
     let zPrev = z0, pos = null;
+    // Everything inside `part` is cleared down to the layer before, so the bit can stay in the pocket on its way to the next loop.
+    // On the first layer that holds only for `under`: the ground a caller has already cleared down to z0.
+    const put = (pts, top) => { const open = zPrev < z0 - 1e-9 ? part : under; if (!(cuts.length && open && cross(cuts[cuts.length - 1], pts, open, zPrev))) cuts.push({ pts, top }); };
     for (const z of levels(z0, z1, doc)) {
       const todo = new Set(rings);
       for (const r of rings) r.done = 0;
@@ -301,23 +367,21 @@ export function clearRegion(centre, { z0 = 0, z1, doc, step, ramp, climb, finish
           r.pts = cur.pts;
         } else if (r.kids.length) { // drop into the cleared loop next door, then step across
           const k = r.kids[0], a = k.q[0], q = startAt(r.q, a[0], a[1]);
-          r.pts = [[a[0], a[1], z], ...q.map((p) => [p[0], p[1], z]), [q[0][0], q[0][1], z]];
-          cuts.push({ pts: r.pts, top: z + 0.2 });
-          pos = q[0];
+          put([[a[0], a[1], z], ...q.map((p) => [p[0], p[1], z]), [q[0][0], q[0][1], z]], z + 0.2);
+          r.pts = cuts[cuts.length - 1].pts; pos = q[0];
         } else {
           const q = pos ? startAt(r.q, pos[0], pos[1]) : r.q;
-          r.pts = helixRing(q, zPrev, z, doc, ramp);
-          cuts.push({ pts: r.pts, top: zPrev });
-          pos = r.pts[r.pts.length - 1];
+          put(helixRing(q, zPrev, z, doc, ramp), zPrev);
+          r.pts = cuts[cuts.length - 1].pts; pos = r.pts[r.pts.length - 1];
         }
         r.done = 1; cur = r;
       }
       zPrev = z;
     }
-    if (finish) for (const f of finish(part)) cuts.push(f);
+    if (finish) for (const f of finish(part)) put(f.pts, f.top);
     groups.push(cuts);
   }
-  return orderCuts(groups);
+  return orderCuts(groups, from);
 }
 
 function pocketRegion(region, op, warnings) {
@@ -355,19 +419,9 @@ function pocketRegion(region, op, warnings) {
         }
         if (lines.length === before && k > 1) break;
       }
-      const cuts = [];
-      let prev = 0;
-      const lvls = levels(0, z1, doc);
-      for (const l of lines) if (perimeter(l, false) > 0.02) {
-        const one = [];
-        prev = 0;
-        for (const z of lvls) {
-          const p = one.length % 2 ? l.slice().reverse() : l; // alternate direction so there is no travel between layers
-          if (one.length) one.push(...p.map((q) => [q[0], q[1], z])); else one.push(...p.map((q) => [q[0], q[1], z]));
-          prev = z;
-        }
-        cuts.push([{ pts: one, top: 0 }]);
-      }
+      // neighbouring pieces become one zigzag; it runs the other way on every layer, so there is no travel between layers
+      const joined = chainLines(lines.filter((l) => perimeter(l, false) > 0.02), step * 1.7 + 0.01, (a, b) => wayInside(a, b, wall));
+      const cuts = joined.map((l) => [{ pts: levels(0, z1, doc).flatMap((z, i) => (i % 2 ? l.slice().reverse() : l).map((q) => [q[0], q[1], z])), top: 0 }]);
       sections.push({ tool, cuts: orderCuts(cuts) });
       return sections;
     }
@@ -411,7 +465,7 @@ function vcarveOp(op, shapes) {
         lines.push(...got);
       }
       lines.push(...clipLines(ridge, left));
-      v.push(...lines.map((l) => [{ pts: levels(0, -maxZ, doc).flatMap((z, i) => (i % 2 ? l.slice().reverse() : l).map((p) => [p[0], p[1], z])), top: 0 }]));
+      v.push(...chainLines(lines, step * 2.5 + 0.01, (a, b) => wayInside(a, b, floor)).map((l) => [{ pts: levels(0, -maxZ, doc).flatMap((z, i) => (i % 2 ? l.slice().reverse() : l).map((p) => [p[0], p[1], z])), top: 0 }]));
     } else {
       v.push(clearRegion(offset(floor, -Math.max(0.1, stepover * tool.d)), { z1: -maxZ, doc, step: Math.max(0.1, stepover * tool.d), ramp: op.ramp, climb: op.climb }));
     }
@@ -428,15 +482,61 @@ function vcarveOp(op, shapes) {
       }
       if (run && run.length > 1) runs.push(run);
     }
-    v.push(joinRuns(runs, above));
+    v.push(joinRuns(runs, above, clamp(((op.feed || 1000) / 60) * 0.6, 2, 20))); // going back over a dead end has to take less time than a lift
   });
   sections.push({ tool, cuts: v.flatMap((g, i) => (i === 0 && i < v.length - passes.length ? orderCuts(v.slice(0, v.length - passes.length)) : i < v.length - passes.length ? [] : g)) });
   return { sections, warnings };
 }
 
+const GAP = 0.5; // runs that end this close to each other are cut as one
+/**
+ * Short dead ends that start on a longer run are cut out and back from it: quicker than a lift for each one.
+ * `reach`: the longest dead end worth going back over.
+ */
+function absorb(runs, reach) {
+  const cell = 2, grid = new Map(), ends = [];
+  const at = (x, y) => { const out = [], cx = Math.floor(x / cell), cy = Math.floor(y / cell); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const g = grid.get(cx + i + ',' + (cy + j)); if (g) out.push(...g); } return out; };
+  runs.forEach((r, k) => {
+    r.k = k; r.len = perimeter(r.pts, false); r.spurs = [];
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i], n = Math.max(1, Math.ceil(dist(a, b) / cell)); // every cell the piece passes
+      for (let s = 0, was = ''; s <= n; s++) { const q = Math.floor((a[0] + ((b[0] - a[0]) * s) / n) / cell) + ',' + Math.floor((a[1] + ((b[1] - a[1]) * s) / n) / cell); if (q !== was) { let g = grid.get(q); if (!g) grid.set(q, (g = [])); g.push([r, i]); was = q; } }
+    }
+    ends.push([r, r.pts[0]], [r, r.pts[r.pts.length - 1]]);
+  });
+  const meets = (r, p) => ends.some(([o, q]) => o !== r && !o.gone && dist(p, q) < GAP && Math.abs(p[2] - q[2]) < 0.15); // another run can carry on from here
+  for (const s of runs.filter((r) => r.len <= reach).sort((a, b) => a.len - b.len)) {
+    let best = null;
+    for (const e of [0, 1]) {
+      const p = e ? s.pts[s.pts.length - 1] : s.pts[0], far = e ? s.pts[0] : s.pts[s.pts.length - 1];
+      if (meets(s, far)) continue;
+      for (const [r, i] of at(p[0], p[1])) {
+        if (r === s || r.gone || r.len < s.len || (r.len === s.len && r.k < s.k)) continue;
+        const a = r.pts[i - 1], b = r.pts[i], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L, 0, 1) : 0;
+        const q = [a[0] + dx * t, a[1] + dy * t, a[2] + (b[2] - a[2]) * t], d = dist(p, q);
+        if (d < GAP && Math.abs(q[2] - p[2]) < 0.15 && (!best || d < best.d)) best = { d, r, i, t, q, e };
+      }
+    }
+    if (!best) continue;
+    s.gone = true; best.r.spurs.push({ i: best.i, t: best.t, q: best.q, s, e: best.e });
+  }
+  const whole = (r) => { // the run with its dead ends cut on the way
+    if (!r.spurs.length) return r.pts;
+    const out = [r.pts[0]];
+    for (let i = 1; i < r.pts.length; i++) {
+      for (const sp of r.spurs.filter((q) => q.i === i).sort((a, b) => a.t - b.t)) {
+        const w = whole(sp.s), go = sp.e ? w.slice().reverse() : w, back = sp.e ? sp.s.pts : sp.s.pts.slice().reverse();
+        out.push(sp.q, ...go, ...back.slice(1), sp.q);
+      }
+      out.push(r.pts[i]);
+    }
+    return out;
+  };
+  return runs.filter((r) => !r.gone).map((r) => ({ pts: whole(r) }));
+}
 /** Chain runs that share an end point without lifting; order the rest by proximity. Runs may be reversed. */
-function joinRuns(runs, top) {
-  const left = runs.map((pts) => ({ pts: simplify(pts, TOL) })), cuts = [], cell = 2, grid = new Map();
+function joinRuns(runs, top, reach = 12) {
+  const left = absorb(runs.map((pts) => ({ pts: simplify(pts, TOL) })).filter((r) => r.pts.length > 1), reach), cuts = [], cell = 2, grid = new Map();
   const key = (p) => Math.floor(p[0] / cell) + ',' + Math.floor(p[1] / cell);
   const put = (r, p, e) => { const k = key(p); let g = grid.get(k); if (!g) grid.set(k, (g = [])); g.push([r, p, e]); };
   for (const r of left) { put(r, r.pts[0], 0); put(r, r.pts[r.pts.length - 1], 1); }
@@ -459,7 +559,7 @@ function joinRuns(runs, top) {
     if (!f) break;
     f.r.used = true;
     const pts = f.e ? f.r.pts.slice().reverse() : f.r.pts;
-    if (cur && f.d < 0.02 && Math.abs(cur.pts[cur.pts.length - 1][2] - pts[0][2]) < 0.1) cur.pts.push(...pts.slice(1));
+    if (cur && f.d < GAP && Math.abs(cur.pts[cur.pts.length - 1][2] - pts[0][2]) < 0.1) cur.pts.push(...(f.d < 1e-6 ? pts.slice(1) : pts));
     else { cur = { pts: pts.slice(), top: Math.min(0, Math.max(top, pts[0][2])) }; cuts.push(cur); } // a groove may start shallower than the pass before
     pos = pts[pts.length - 1];
   }

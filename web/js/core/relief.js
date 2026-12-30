@@ -1,8 +1,8 @@
 // 3D carving. Models (images, STL meshes, shapes given a domed/bevelled/flat body) are merged into one
 // height field, compensated for the exact cutter shape, then roughed in layers and finished in passes.
-import { mat, bounds, simplify, simplifyClosed, clamp, insideIndex } from './geom.js';
+import { mat, bounds, simplify, simplifyClosed, clamp, insideIndex, offset, parts, area, perimeter } from './geom.js';
 import { contours, edt } from './raster.js';
-import { clearRegion, orderCuts, profileAt, levels } from './toolpaths.js';
+import { clearRegion, orderCuts, profileAt, levels, stayDown } from './toolpaths.js';
 
 /** Sample the merged model on a grid. Uncovered cells are NaN. */
 export function surface(models, b, cell) {
@@ -112,23 +112,57 @@ function fill(S, op, models) { // the block around the model goes down to the de
   for (let i = 0; i < S.H.length; i++) if (S.H[i] !== S.H[i]) S.H[i] = floor;
 }
 
+/** The grid roughing works on. Finishing builds the same one to know which ground the roughing bit left level. */
+function roughGrid(op, models) {
+  const b = region(op, models), cell = clamp(Math.max(b.x1 - b.x0, b.y1 - b.y0) / 700, op.tool.d / 24, op.tool.d / 5), S = surface(models, b, cell);
+  fill(S, op, models);
+  return { b, cell, S, T: compensate(S, op.tool) };
+}
+const toWorld = (polys, b, S, cell) => polys.map((p) => p.map((q) => [b.x0 + clamp(q[0], 0, S.w - 1) * cell, b.y0 + clamp(q[1], 0, S.h - 1) * cell]));
+/**
+ * Level ground that a flat bit can cut to its final height by itself: [{ z, polys }], polys being where its centre goes.
+ * It stays `allowance` away from anything higher, so walls keep what the finishing bit expects to find.
+ */
+function levelGround({ b, cell, S, T }, tool, allowance) {
+  if (tool.kind !== 'end') return [];
+  const count = new Map(), key = (v) => Math.round(v * 200), out = [];
+  for (let i = 0; i < T.length; i++) if (T[i] === T[i] && T[i] - S.H[i] < 1e-3 && T[i] < -0.003) count.set(key(T[i]), (count.get(key(T[i])) || 0) + 1);
+  const least = Math.max(40, 1.5 * tool.d * tool.d) / (cell * cell); // smaller patches are left to the finishing bit
+  for (const [k, n] of [...count].sort((p, q) => q[1] - p[1]).slice(0, 6)) {
+    if (n < least) break;
+    const z = k / 200, f = new Float32Array(T.length);
+    for (let i = 0; i < f.length; i++) f[i] = T[i] === T[i] && Math.abs(T[i] - z) < 3e-3 && Math.abs(S.H[i] - z) < 3e-3 ? cell : -cell;
+    const all = offset(toWorld(contours(f, S.w, S.h), b, S, cell).map((p) => simplifyClosed(p, clamp(cell * 0.6, 0.02, 0.16))).filter((p) => p.length > 2), -(allowance + cell * 0.5));
+    // Only roomy patches: going round a thin rim or a scrap costs this bit more time than it saves the finishing bit.
+    const polys = parts(all).filter((p) => { const a = p.reduce((q, r, i) => q + (i ? -1 : 1) * Math.abs(area(r)), 0), around = p.reduce((q, r) => q + perimeter(r), 0); return a > 30 && a / around > 1.2; }).flat();
+    if (polys.length) out.push({ z, polys });
+  }
+  return out;
+}
+
 export function rough3d(op, models) {
   const { tool, doc, stepover, ramp, climb, allowance } = op, b = region(op, models), warnings = [];
   if (b.x1 - b.x0 < 1 || b.y1 - b.y0 < 1) return { sections: [], warnings: ['The model is outside the material'] };
-  const cell = clamp(Math.max(b.x1 - b.x0, b.y1 - b.y0) / 700, tool.d / 24, tool.d / 5), S = surface(models, b, cell);
-  fill(S, op, models);
-  const T = compensate(S, tool);
+  const G = roughGrid(op, models), { cell, S, T } = G, step = clamp(stepover, 0.05, 0.5) * tool.d;
   let low = 0, high = -Infinity;
   for (let i = 0; i < T.length; i++) { if (T[i] < low) low = T[i]; if (S.H[i] > high) high = S.H[i]; }
   if (high > 0.01) warnings.push(`The model sticks out ${high.toFixed(1)} mm above the material and will be cut flat`);
   if (-low > op.stock.t) warnings.push('The model is deeper than the material');
-  const zs = levels(0, low + allowance, doc), cuts = [];
-  if (low + allowance < -0.05) zs.forEach((z, k) => {
+  const zs = levels(0, low + allowance, doc), cuts = [], layered = low + allowance < -0.05, last = () => (cuts.length ? cuts[cuts.length - 1].pts.slice(-1)[0] : undefined);
+  let above = null; // where the bit went on the layer above
+  if (layered) zs.forEach((z, k) => {
     const f = new Float32Array(T.length);
     for (let i = 0; i < f.length; i++) f[i] = T[i] === T[i] ? clamp(z + 1e-4 - T[i] - allowance, -cell, cell) : -cell;
-    const polys = contours(f, S.w, S.h).map((p) => p.map((q) => [b.x0 + clamp(q[0], 0, S.w - 1) * cell, b.y0 + clamp(q[1], 0, S.h - 1) * cell])).map((p) => simplifyClosed(p, clamp(cell * 0.6, 0.02, Math.max(0.02, allowance * 0.4)))).filter((p) => p.length > 2); // smooth the grid's stairs, well within the allowance
-    if (polys.length) cuts.push(...clearRegion(polys, { z0: k ? zs[k - 1] : 0, z1: z, doc: doc + 1, step: clamp(stepover, 0.05, 0.5) * tool.d, ramp, climb }));
+    const polys = toWorld(contours(f, S.w, S.h), b, S, cell).map((p) => simplifyClosed(p, clamp(cell * 0.6, 0.02, Math.max(0.02, allowance * 0.4)))).filter((p) => p.length > 2); // smooth the grid's stairs, well within the allowance
+    // the layer above is cleared wherever the bit went there: ways that stay inside it need no lift out of the material
+    if (polys.length) cuts.push(...stayDown(clearRegion(polys, { z0: k ? zs[k - 1] : 0, z1: z, doc: doc + 1, step, ramp, climb, under: above, from: last() }), above || [], k ? zs[k - 1] : 0, above ? cuts[cuts.length - 1] : null));
+    above = polys.length ? polys : null;
   });
+  // Level ground is cut to its final height with this bit: flatter than a ball nose leaves it, and many times quicker.
+  if (op.flats !== false) for (const f of levelGround(G, tool, allowance)) {
+    const open = layered ? zs.filter((z) => z > f.z + allowance - 1e-4) : [], z0 = open.length ? open[open.length - 1] : 0; // the lowest layer that was cleared above it
+    if (z0 - f.z > 1e-3) cuts.push(...clearRegion(f.polys, { z0, z1: f.z, doc, step, ramp, climb, from: last() }));
+  }
   return { sections: [{ tool, cuts }], warnings };
 }
 
@@ -138,49 +172,94 @@ export function finish3d(op, models) {
   const step = clamp(op.stepover, 0.02, 0.9) * tool.d, target = clamp(Math.max(b.x1 - b.x0, b.y1 - b.y0) / 1400, Math.min(0.06, step), 0.5);
   const m = Math.max(1, Math.ceil(step / target)), cell = step / m, S = surface(models, b, cell);
   fill(S, op, models);
-  const T = compensate(S, tool, dir !== 'y' ? m : 0, dir !== 'x' ? m : 0), cuts = [];
-  if (dir !== 'y') cuts.push(...raster(T, S, m, false));
-  if (dir !== 'x') cuts.push(...raster(T, S, m, true));
+  const T = compensate(S, tool, dir !== 'y' ? m : 0, dir !== 'x' ? m : 0), cuts = [], skip = new Uint8Array(T.length), by = op.floorBy;
+  for (let i = 0; i < T.length; i++) if (T[i] > -0.003) skip[i] = 1; // the bit would only touch the untouched top of the material
+  if (by) for (const f of levelGround(roughGrid({ ...op, tool: by.tool }, models), by.tool, by.allowance)) { // level ground the roughing bit has finished
+    const isIn = insideIndex(offset(f.polys, by.tool.d / 2 - 0.3 - cell)); // a little less than it swept, so the two bits overlap
+    for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) { const i = y * S.w + x; if (T[i] === T[i] && Math.abs(T[i] - f.z) < 3e-3 && Math.abs(S.H[i] - f.z) < 0.01 && isIn(S.x0 + x * cell, S.y0 + y * cell)) skip[i] = 1; }
+  }
+  const o = { skip, feed: (op.feed || 1200) / 60, left: by ? by.allowance + by.doc : null, r: tool.d / 2 };
+  if (dir !== 'y') cuts.push(...raster(T, S, m, false, o));
+  if (dir !== 'x') cuts.push(...raster(T, S, m, true, o));
   return { sections: [{ tool, cuts }], warnings };
 }
 
-function raster(T, S, m, swap) {
-  const N = swap ? S.w : S.h, M = swap ? S.h : S.w, at = swap ? (r, i) => T[i * S.w + r] : (r, i) => T[r * S.w + i];
-  const xy = swap ? (r, i, z) => [S.x0 + r * S.cell, S.y0 + i * S.cell, z] : (r, i, z) => [S.x0 + i * S.cell, S.y0 + r * S.cell, z];
+/**
+ * Back and forth over the surface. Ground marked in `skip` is finished already: rows end there and the bit crosses it,
+ * low and at speed where everything within its reach is finished, higher where roughing may have left material.
+ */
+function raster(T, S, m, swap, { skip, feed, left, r }) {
+  const N = swap ? S.w : S.h, M = swap ? S.h : S.w, ix = swap ? (q, i) => i * S.w + q : (q, i) => q * S.w + i, at = (q, i) => T[ix(q, i)];
+  const xy = swap ? (q, i, z) => [S.x0 + q * S.cell, S.y0 + i * S.cell, z] : (q, i, z) => [S.x0 + i * S.cell, S.y0 + q * S.cell, z];
   const rows = [];
-  for (let r = 0; r < N; r += m) rows.push(r);
+  for (let q = 0; q < N; q += m) rows.push(q);
   if (rows[rows.length - 1] !== N - 1) rows.push(N - 1);
-  const spans = rows.map((r) => {
+  /** Highest finished ground from i0 to i1 in a row; NaN when anything else is on the way. */
+  const ground = (q, i0, i1) => { let z = -Infinity; for (let i = i0; i <= i1; i++) { if (!skip[ix(q, i)]) return NaN; if (at(q, i) > z) z = at(q, i); } return z; };
+  const least = Math.max(3, Math.ceil(12 / S.cell)); // going straight over a shorter stretch of finished ground is quicker than lifting
+  const spans = rows.map((q) => {
     const out = [];
     let a = -1;
     for (let i = 0; i <= M; i++) {
-      const on = i < M && at(r, i) === at(r, i);
+      const on = i < M && at(q, i) === at(q, i) && !skip[ix(q, i)];
       if (on && a < 0) a = i;
-      if (!on && a >= 0) { if (i - a > 1) out.push({ a, b: i - 1 }); a = -1; }
+      if (!on && a >= 0) { const p = out[out.length - 1]; if (p && a - p.b - 1 < least && ground(q, p.b + 1, a - 1) === ground(q, p.b + 1, a - 1)) p.b = i - 1; else out.push({ a, b: i - 1 }); a = -1; }
     }
-    return out;
+    return out.filter((s) => s.b > s.a);
   });
-  const groups = [];
+  const owner = spans.map((l) => { const o = new Array(M); for (const s of l) for (let i = s.a; i <= s.b; i++) o[i] = s; return o; });
+  const R = Math.ceil((r + 0.3) / S.cell), J = Math.ceil((r + 0.3) / (m * S.cell)), HOP = 0.5, near = Math.max(4, 2 * m), groups = [];
+  /** True when nothing unfinished is within the bit's reach of columns lo..hi of row k: only finished ground, rows cut before, or the edge of the model. */
+  const free = (k, lo, hi) => {
+    for (let kk = Math.max(0, k - J); kk <= Math.min(rows.length - 1, k + J); kk++) for (let i = Math.max(0, lo - R); i <= Math.min(M - 1, hi + R); i++) {
+      const j = ix(rows[kk], i);
+      if (T[j] === T[j] && !skip[j] && !(owner[kk][i] && owner[kk][i].used)) return false;
+    }
+    return true;
+  };
   for (let s = 0; s < rows.length; s++) for (const sp of spans[s]) if (!sp.used) { // follow neighbouring rows as one zigzag
     const pts = [];
-    let cur = sp, k = s, fwd = true;
+    let cur = sp, k = s, fwd = true, lead = null, hop = false;
     while (cur) {
       cur.used = true;
       const line = [];
       for (let i = cur.a; i <= cur.b; i++) line.push(xy(rows[k], i, at(rows[k], i)));
-      const slim = simplify(line, 0.006);
+      let slim = simplify(line, 0.006);
       if (!fwd) slim.reverse();
-      if (pts.length) { // step over at the higher of the two ends, never through the surface
+      if (lead && !hop) slim = lead.concat(slim);
+      if (hop) pts.push(...lead); // over finished ground
+      else if (pts.length) { // step over at the higher of the two ends, never through the surface
         const p = pts[pts.length - 1], q = slim[0], z = Math.max(p[2], q[2]);
         if (z > p[2] + 1e-6) pts.push([p[0], p[1], z]);
         if (z > q[2] + 1e-6) pts.push([q[0], q[1], z]);
       }
       pts.push(...slim);
-      const end = fwd ? cur.b : cur.a, near = Math.max(4, 2 * m);
-      const nx = (spans[k + 1] || []).find((q) => !q.used && Math.abs((fwd ? q.b : q.a) - end) <= near);
-      cur = nx; k++; fwd = !fwd;
+      // The next row: turn round where this one ended, start a little further along it, or cross finished ground to it.
+      const e = fwd ? cur.b : cur.a, row = rows[k + 1], p = pts[pts.length - 1];
+      let best = null;
+      for (const q of spans[k + 1] || []) if (!q.used) for (const end of [q.b, q.a]) {
+        const d = Math.abs(end - e), mm = d * S.cell, way = Math.sign(e - end), o = { q, end, kind: 0, cost: 0 };
+        if (d <= near) o.cost = end === (fwd ? q.b : q.a) ? 0 : 0.01;
+        else if (e >= q.a && e <= q.b) { o.kind = 1; o.cost = mm / feed; } // cut out to its end first, then come back over that stretch
+        else {
+          const g = ground(row, Math.min(e, end + way), Math.max(e, end + way)), in0 = end + way * (R + 1);
+          if (g !== g) continue;
+          if (d <= R + 1 + near) { o.kind = 1; o.cost = mm / feed; } // close by: straight over the finished ground
+          else if (g + HOP > 0.4) { o.kind = 2; o.z = Math.max(g, p[2]) + HOP; o.land = end; o.cost = 0.6 + mm / 80; } // above the material anyway
+          else if (free(k + 1, Math.min(e, in0), Math.max(e, in0))) { o.kind = 2; o.z = Math.max(g, p[2]) + HOP; o.land = in0; o.cost = 0.5 + mm / 80; } // comes down on finished ground, a bit's reach before the row
+          else if (left !== null) { o.kind = 2; o.z = Math.max(g, p[2], at(row, end)) + left + 0.3; o.land = end; o.cost = 1.3 + mm / 80; } // clear of anything roughing left
+          else continue;
+        }
+        if (o.cost < 2.5 && (!best || o.cost < best.cost)) best = o;
+      }
+      if (!best) break;
+      const cells = (from, to) => { const l = []; for (let i = from; i !== to; i += Math.sign(to - from)) l.push(xy(row, i, at(row, i))); return l.length > 2 ? simplify(l, 0.006) : l; };
+      lead = null; hop = best.kind === 2;
+      if (best.kind === 1) lead = cells(e, best.end);
+      if (hop) lead = [[p[0], p[1], best.z, 1], [...xy(row, e, best.z), 1], [...xy(row, best.land, best.z), 1], ...cells(best.land, best.end)];
+      cur = best.q; k++; fwd = best.end === cur.a;
     }
-    groups.push([{ pts, top: 0 }]);
+    groups.push([{ pts, top: left === null ? 0 : Math.min(0, pts[0][2] + left) }]); // what roughing left above the start is known when it ran with these settings
   }
   return orderCuts(groups);
 }

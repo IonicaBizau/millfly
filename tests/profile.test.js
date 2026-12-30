@@ -30,3 +30,13 @@ test('dogbones reach square corners', () => {
   const s = carve(write(run({ type: 'profile', side: 'inside', tool: em(6), dogbones: true }, shape)), 2000000);
   assert.ok(at(s, 40.3, 40.3) < -5.9);
 });
+
+test('an open line is engraved in one trip, with nothing left where the bit slid down', () => {
+  const line = [[30, 40], [130, 40], [130, 90]], L = 150;
+  for (const [depth, doc] of [[0.5, 2], [3, 2], [5, 2]]) {
+    const res = run({ type: 'profile', side: 'on', tool: em(3), depth, doc, ramp: 10 }, [], [line]), pts = res.sections[0].cuts[0].pts, n = Math.ceil(depth / doc - 1e-6);
+    const len = pts.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0), ramp = depth / n / Math.tan((10 * Math.PI) / 180);
+    assert.ok(len < n * L + 2 * ramp + 1, `${depth} mm deep: ${len.toFixed(0)} mm of travel for ${n} layer${n > 1 ? 's' : ''}`);
+    const s = carve(write(res)); for (const [x, y] of [[30.5, 40], [35, 40], [80, 40], [129, 40], [130, 60], [130, 89.5]]) assert.ok(Math.abs(at(s, x, y) + depth) < 0.01, `depth at ${x},${y}: ${at(s, x, y)}`);
+  }
+});
