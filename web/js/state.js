@@ -141,6 +141,11 @@ export const OPS = {
   rough3d: { name: '3D roughing', hint: 'Remove most of the material in layers', d: { tool: 't6', stepover: 0.45, allowance: 0.4, ramp: 4, area: 'model' } },
   finish3d: { name: '3D finishing', hint: 'Fine passes over the 3D surface', d: { tool: 'b3', stepover: 0.12, dir: 'x', area: 'model' } },
 };
+/** Which bits a kind of toolpath can use. */
+export const bitFits = (type, t) => (type === 'vcarve' ? t.kind === 'v' : type === 'drill' ? t.kind === 'drill' || t.kind === 'end' : type === 'pocket' ? t.kind === 'end' || t.kind === 'ball' : type === 'surface' ? t.kind === 'end' : t.kind !== 'drill');
+// Parts must stay attached until everything else is done, so cutting out always goes last.
+const RANK = { surface: -1, rough3d: 0, finish3d: 1, pocket: 2, vcarve: 3, engrave: 4, drill: 5, profile: 6 };
+export function sortOps() { S.doc.ops = S.doc.ops.map((o, i) => [o, i]).sort((a, b) => RANK[a[0].type] - RANK[b[0].type] || a[1] - b[1]).map((q) => q[0]); }
 export const is3D = (o) => o.type === 'relief' || !!o.body;
 export function addOp(type, targets) {
   const ids = targets || selected().filter((o) => (/3d$/.test(type) ? is3D(o) : o.type !== 'relief')).map((o) => o.id);

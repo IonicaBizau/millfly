@@ -1,5 +1,6 @@
 // Projects made by the wizards. Plain data in, a complete project out, so the preview and the result are the same thing.
-import { blank, setBit, withDoc, add, addOp, uid, settings } from './state.js';
+import { blank, setBit, withDoc, add, addOp, uid, settings, sortOps } from './state.js';
+import { design } from './core/gallery.js';
 
 const round = (v) => Math.round(v * 1000) / 1000;
 /** Build inside a new project, or inside a copy of `base`. fill() adds shapes and returns the new toolpath. */
@@ -10,6 +11,15 @@ function project(head, base, fill) {
     // openings come before the outline that sets the part loose
     if (base && op.type === 'profile' && op.side === 'inside') { doc.ops.pop(); const i = doc.ops.findIndex((o) => o.type === 'profile' && o.side === 'outside'); doc.ops.splice(i < 0 ? doc.ops.length : i, 0, op); }
     return { doc, op, ids: doc.objects.slice(had).map((o) => o.id) };
+  });
+}
+/** The project of a design from the gallery. Its fonts and pictures must be loaded. */
+export function designJob(tpl, values, mat) {
+  const r = design(tpl, values), doc = { ...blank(), name: r.name, stock: { ...r.stock, mat: mat || r.stock.mat } };
+  return withDoc(doc, () => {
+    const ids = r.objects.map((o) => add(o).id);
+    for (const [type, on, o] of r.ops) { const op = addOp(type, on.map((i) => ids[i])), t = op.tool; Object.assign(op, o); if (!settings.tools.some((q) => q.id === op.tool)) op.tool = t; }
+    sortOps(); return doc;
   });
 }
 export const surfaceJob = (v) => project({ name: v.name, stock: { w: v.w, h: v.h, t: v.t, mat: v.mat }, zero: { xy: 'fl', z: v.bottom ? 'bottom' : 'top' } }, null, () => {

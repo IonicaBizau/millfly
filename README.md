@@ -69,6 +69,10 @@ live progress and can adjust the feed and spindle. For a bit change the machine 
 Z where the surface is untouched. For a new machine there are 13 checks, with a report to save. You can try all of it on the
 built-in practice machine.
 
+**Let an AI app prepare the job.** In the Mac, Windows and Linux apps, ChatGPT, Claude or another app that supports MCP can choose a
+design, set the sizes, add toolpaths, check them in the simulation and correct them. It is off until you turn it on under *AI apps* in
+the menu. The AI cannot connect to, move or start the machine.
+
 Millfly is made for GRBL 1.1 and compatible controllers. The TwoTrees TTC6050 is the default, and there are presets for the TTC450 and
 the 3018. On connecting, the work area, speeds, acceleration and spindle range are read from the machine (`$$`) and replace the preset.
 
@@ -84,6 +88,15 @@ spindle, set its speed on the spindle itself and enter its range in the machine 
 
 True arcs (G2/G3), ramps instead of straight plunges, constant depth of cut, short travel, a plunge limit that also applies to slopes,
 and no repeated words. It is plain GRBL 1.1, so other senders can run it too.
+</details>
+
+<details>
+<summary>About AI apps</summary>
+
+Open the menu at the top right, choose *AI apps*, turn it on and follow the steps for your app. Keep Millfly open while you work. The
+connection is a small MCP server (stdio) inside Millfly: it opens no network port, and only programs of your own user can reach it.
+Every change shows up in Millfly and can be undone. What the AI app reads, such as names, sizes and pictures of the project, goes to
+the company behind it. It is not available in the browser version.
 </details>
 
 ## Donate
@@ -105,7 +118,7 @@ cd desktop && npm install && npm run build    # the Windows or Linux app, on tha
 ```
 
 `web/js/core` holds geometry, toolpaths, G-code and simulation; `web/js/grbl` the sender and the practice machine; `web/js/ui` the
-interface; `mac/main.m` the Mac shell; `desktop` the Windows and Linux shell; `site` the website.
+interface; `web/mcp` and `web/js/assistant.js` what AI apps can use; `mac/main.m` the Mac shell; `desktop` the Windows and Linux shell; `site` the website.
 
 Every push to `main` runs the tests and publishes the website, with the app in `app/`. In a fork, first choose
 *Settings → Pages → Source: GitHub Actions*.

@@ -1,5 +1,5 @@
 // The right-hand panel for each step: Design, Toolpaths, Simulate, Machine.
-import { S, on, settings, saveSettings, selected, select, commit, changed, add, selBox, OPS, addOp, opById, opTargets, speeds, setBit, toolById, cutOf, is3D, uid, material, materialItems, tune, tunedFor, forget, roughBefore, usualStep, jobBounds, ensureFonts, objById } from '../state.js';
+import { S, on, bitFits, settings, saveSettings, selected, select, commit, changed, add, selBox, OPS, addOp, opById, opTargets, speeds, setBit, toolById, cutOf, is3D, uid, material, materialItems, tune, tunedFor, forget, roughBefore, usualStep, jobBounds, ensureFonts, objById } from '../state.js';
 import { FONTS, fitText, boxOf, worldPolys, pathObject, polyContours, hasFont } from '../core/shapes.js';
 import { MACHINES, KIND_NAMES } from '../core/library.js';
 import { unite, diff, intersect, offset, union } from '../core/geom.js';
@@ -140,7 +140,7 @@ const toolItems = (f) => ['end', 'ball', 'v', 'drill'].map((k) => ({ group: KIND
 /** True when a setting that only shows in advanced mode differs from its default. */
 const custom = (op) => { const d = { ...OPS[op.type].d, stepover: usualStep(op) }; return !!op.dogbones || op.climb === false || ['stepover', 'ramp', 'allowance'].some((k) => op[k] !== undefined && (d[k] === undefined ? k === 'allowance' ? op[k] > 0 : k !== 'ramp' || op[k] !== 6 : op[k] !== d[k])); };
 function editOp(op, warn) {
-  const d = { done: commit, live: changed }, three = /3d$/.test(op.type), t = toolById(op.tool), sp = () => speeds(op), st = S.doc.stock, ok = op.type === 'vcarve' ? (q) => q.kind === 'v' : op.type === 'drill' ? (q) => q.kind === 'drill' || q.kind === 'end' : op.type === 'pocket' ? (q) => q.kind === 'end' || q.kind === 'ball' : op.type === 'surface' ? (q) => q.kind === 'end' : op.type === 'profile' ? (q) => q.kind !== 'drill' : (q) => q.kind !== 'drill';
+  const d = { done: commit, live: changed }, three = /3d$/.test(op.type), t = toolById(op.tool), sp = () => speeds(op), st = S.doc.stock, ok = (q) => bitFits(op.type, q);
   const speed = (k, l, kind) => N(l, kind, () => op[k], (v) => tune(op, k, v), { min: kind === 'len' ? 0.02 : 1, max: k === 'rpm' ? 60000 : 20000, done: commit, auto: () => (kind === 'len' ? fmt(sp().auto[k]) : kind === 'speed' ? fmt(sp().auto[k], 0) : sp().auto[k]), suffix: k === 'rpm' ? 'rpm' : undefined });
   const own = ['feed', 'plunge', 'rpm'].some((k) => op[k]);
   const reset = () => dialog('Go back to the suggestions?', h('p', null, `The speeds, depth per pass and step saved for the ${t.name} in ${material().name} are forgotten.`), [['Cancel', null], ['Go back', () => forget(op), 'primary']]);

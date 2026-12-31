@@ -1,0 +1,631 @@
+{
+ "instructions": "Millfly prepares jobs for a hobby CNC router (GRBL). These tools work in the project that is open in Millfly on this person's computer, and they see every change.\nAll lengths are in millimetres. X runs from left to right and Y from front to back, with 0,0 at the front left corner of the sheet. Shapes are placed by their middle. Depths are measured down from the top of the material.\nA good order: ask for the material and its real width, height and thickness; read list_bits_and_materials; start from a design or a simple job; adjust it; run check_project and correct what it finds; look at preview_image; then tell the person what to check.\nYou cannot connect to, move or start the machine, and you cannot save files. The person does that in Millfly, after looking at the simulation, fitting the bit, clamping the material and setting the zero point. Never say that a job is safe to run without that.",
+ "tools": [
+  {
+   "name": "search_designs",
+   "title": "Search designs",
+   "description": "Search Millfly's ready-made, adjustable designs: signs, clocks, coasters, boxes, trays, puzzles, 3D pictures and more. Each result lists the values that can be changed, with their limits. This is the best start for most requests.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Words that must all match, such as 'coaster fox'. One or two words work best"
+     },
+     "group": {
+      "type": "string",
+      "description": "Only this group"
+     },
+     "limit": {
+      "type": "integer",
+      "description": "Most results to return, 12 if left out",
+      "minimum": 1,
+      "maximum": 40
+     }
+    },
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Search designs",
+    "readOnlyHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "search_clipart",
+   "title": "Search clipart",
+   "description": "Search the clipart: flat outlines to V-carve, engrave or cut out, and 3D reliefs to carve. The ids work in edit_project and in designs that have a picture to choose.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Words that must all match, such as 'owl'"
+     },
+     "kind": {
+      "type": "string",
+      "description": "outline (flat) or relief (3D)",
+      "enum": [
+       "outline",
+       "relief"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "description": "Most results to return, 30 if left out",
+      "minimum": 1,
+      "maximum": 100
+     }
+    },
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Search clipart",
+    "readOnlyHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "list_bits_and_materials",
+   "title": "List bits and materials",
+   "description": "The bits this person owns, the materials, the fonts, and the size of the machine. Read this before choosing a bit. Materials cannot be measured by Millfly: ask the person for the real sizes.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "List bits and materials",
+    "readOnlyHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "create_from_design",
+   "title": "Create from a design",
+   "description": "Make a design from search_designs the open project, with toolpaths included. It replaces the open project; Undo in Millfly brings the old one back. Set the thickness value to the real thickness of the person's material.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "design": {
+      "type": "string",
+      "description": "Id from search_designs"
+     },
+     "values": {
+      "type": "object",
+      "description": "Values to change, by the keys search_designs lists. Lengths in mm"
+     },
+     "material": {
+      "type": "string",
+      "description": "Id of a material from list_bits_and_materials, such as pine, oak, ply or mdf"
+     }
+    },
+    "required": [
+     "design"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Create from a design",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "create_job",
+   "title": "Create a simple job",
+   "description": "Make a new project for a common job: cut out a rectangle or circle, cut an opening, clear a pocket, make a grid of holes, or flatten a board. It replaces the open project; Undo in Millfly brings the old one back.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "job": {
+      "type": "string",
+      "description": "What to make",
+      "enum": [
+       "part",
+       "opening",
+       "pocket",
+       "holes",
+       "flatten"
+      ]
+     },
+     "shape": {
+      "type": "string",
+      "description": "For part, opening and pocket",
+      "enum": [
+       "rectangle",
+       "circle"
+      ]
+     },
+     "width": {
+      "type": "number",
+      "description": "Of the shape or the board, mm. For a circle, its diameter"
+     },
+     "height": {
+      "type": "number",
+      "description": "Of the shape or the board, mm"
+     },
+     "corner_radius": {
+      "type": "number",
+      "description": "mm"
+     },
+     "depth": {
+      "type": "number",
+      "description": "Of a pocket, of holes that do not go through, or the layer to flatten, mm"
+     },
+     "hole": {
+      "type": "number",
+      "description": "Diameter of the holes, mm"
+     },
+     "columns": {
+      "type": "integer",
+      "description": "Holes along X"
+     },
+     "rows": {
+      "type": "integer",
+      "description": "Holes along Y"
+     },
+     "spacing_x": {
+      "type": "number",
+      "description": "Middle to middle, mm"
+     },
+     "spacing_y": {
+      "type": "number",
+      "description": "Middle to middle, mm"
+     },
+     "sheet": {
+      "type": "object",
+      "properties": {
+       "width": {
+        "type": "number",
+        "description": "Along X, mm"
+       },
+       "height": {
+        "type": "number",
+        "description": "Along Y, mm"
+       },
+       "thickness": {
+        "type": "number",
+        "description": "mm"
+       }
+      },
+      "additionalProperties": false,
+      "description": "The real piece of material. Thickness is always needed. Left out width and height: just large enough, with room for clamps"
+     },
+     "material": {
+      "type": "string",
+      "description": "Id of a material from list_bits_and_materials, such as pine, oak, ply or mdf"
+     },
+     "bit": {
+      "type": "string",
+      "description": "Id of a bit. Left out: a suitable one"
+     }
+    },
+    "required": [
+     "job",
+     "sheet"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Create a simple job",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_project",
+   "title": "Read the project",
+   "description": "The project that is open in Millfly: the material, every shape with its id, place and size, and every toolpath with its bit and depth.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Read the project",
+    "readOnlyHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "edit_project",
+   "title": "Change the project",
+   "description": "Change the open project in one step: the material, shapes and toolpaths. Everything is checked first; if something is wrong, nothing changes. The person can undo it. Order: material, change, remove, add shapes, then toolpaths. The machine cuts toolpaths in a safe order by itself: outlines that free a part go last. Speeds and depth per pass are chosen by Millfly for the bit and material.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Name of the project"
+     },
+     "sheet": {
+      "type": "object",
+      "properties": {
+       "width": {
+        "type": "number",
+        "description": "Along X, mm"
+       },
+       "height": {
+        "type": "number",
+        "description": "Along Y, mm"
+       },
+       "thickness": {
+        "type": "number",
+        "description": "mm"
+       }
+      },
+      "additionalProperties": false,
+      "description": "New size of the material. Shapes stay where they are"
+     },
+     "material": {
+      "type": "string",
+      "description": "Id of a material from list_bits_and_materials, such as pine, oak, ply or mdf"
+     },
+     "zero": {
+      "type": "string",
+      "description": "Where X and Y are zero on the machine",
+      "enum": [
+       "front_left",
+       "centre"
+      ]
+     },
+     "change_shapes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Id from get_project"
+        },
+        "x": {
+         "type": "number",
+         "description": "Middle, mm from the left edge of the sheet"
+        },
+        "y": {
+         "type": "number",
+         "description": "Middle, mm from the front edge of the sheet"
+        },
+        "width": {
+         "type": "number",
+         "description": "mm"
+        },
+        "height": {
+         "type": "number",
+         "description": "mm"
+        },
+        "rotation": {
+         "type": "number",
+         "description": "Degrees, counter-clockwise"
+        },
+        "name": {
+         "type": "string",
+         "description": "Name shown in Millfly"
+        },
+        "text": {
+         "type": "string",
+         "description": "For text. \\n starts a new line"
+        },
+        "font": {
+         "type": "string",
+         "description": "Font id for text"
+        },
+        "size": {
+         "type": "number",
+         "description": "Letter size of text (em height), mm"
+        },
+        "corner_radius": {
+         "type": "number",
+         "description": "For rect, mm"
+        }
+       },
+       "required": [
+        "id"
+       ],
+       "additionalProperties": false
+      },
+      "description": "Shapes to change. For text and pictures, width alone keeps the proportions"
+     },
+     "remove_shapes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ids of shapes to remove"
+     },
+     "add_shapes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "description": "clipart: a flat outline. relief: a 3D picture. svg: any drawing as SVG code",
+         "enum": [
+          "rect",
+          "ellipse",
+          "polygon",
+          "star",
+          "text",
+          "clipart",
+          "relief",
+          "svg"
+         ]
+        },
+        "ref": {
+         "type": "string",
+         "description": "A name of your choice, to use for this shape in add_toolpaths of the same call"
+        },
+        "x": {
+         "type": "number",
+         "description": "Middle, mm from the left edge of the sheet"
+        },
+        "y": {
+         "type": "number",
+         "description": "Middle, mm from the front edge of the sheet"
+        },
+        "width": {
+         "type": "number",
+         "description": "mm"
+        },
+        "height": {
+         "type": "number",
+         "description": "mm"
+        },
+        "rotation": {
+         "type": "number",
+         "description": "Degrees, counter-clockwise"
+        },
+        "name": {
+         "type": "string",
+         "description": "Name shown in Millfly"
+        },
+        "text": {
+         "type": "string",
+         "description": "For text. \\n starts a new line"
+        },
+        "font": {
+         "type": "string",
+         "description": "Font id for text"
+        },
+        "size": {
+         "type": "number",
+         "description": "Letter size of text (em height), mm"
+        },
+        "corner_radius": {
+         "type": "number",
+         "description": "For rect, mm"
+        },
+        "max_width": {
+         "type": "number",
+         "description": "For text: as large as fits in this width, instead of size"
+        },
+        "max_height": {
+         "type": "number",
+         "description": "For text: as large as fits in this height, instead of size"
+        },
+        "sides": {
+         "type": "integer",
+         "description": "For polygon"
+        },
+        "points": {
+         "type": "integer",
+         "description": "For star"
+        },
+        "clip": {
+         "type": "string",
+         "description": "Id from search_clipart, for clipart and relief"
+        },
+        "relief_height": {
+         "type": "number",
+         "description": "For relief: how high it stands, mm"
+        },
+        "svg": {
+         "type": "string",
+         "description": "For svg: a complete <svg> element. Text must be converted to paths"
+        }
+       },
+       "required": [
+        "type"
+       ],
+       "additionalProperties": false
+      },
+      "description": "Shapes to add. x and y left out: the middle of the sheet"
+     },
+     "remove_toolpaths": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ids of toolpaths to remove"
+     },
+     "change_toolpaths": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Id from get_project"
+        },
+        "on": {
+         "type": "boolean",
+         "description": "False leaves it out of the job"
+        },
+        "shapes": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "Ids or refs it follows, instead of the present ones"
+        },
+        "bit": {
+         "type": "string",
+         "description": "Id of a bit. Left out: Millfly's usual one"
+        },
+        "depth": {
+         "type": "number",
+         "description": "Below the top of the material, in mm. For vcarve it is the deepest allowed, and 0 means no limit"
+        },
+        "through": {
+         "type": "boolean",
+         "description": "Cut all the way through (cut_out, pocket, drill)"
+        },
+        "side": {
+         "type": "string",
+         "description": "Side of the outline for cut_out and engrave",
+         "enum": [
+          "outside",
+          "inside",
+          "on"
+         ]
+        },
+        "tabs": {
+         "type": "boolean",
+         "description": "Small bridges that hold a part being cut out"
+        },
+        "tab_count": {
+         "type": "integer",
+         "description": "Per outline"
+        },
+        "clear_with": {
+         "type": "string",
+         "description": "Id of a larger end mill that clears wide areas first (pocket, vcarve). Empty string: none"
+        },
+        "name": {
+         "type": "string",
+         "description": "Name shown in Millfly"
+        }
+       },
+       "required": [
+        "id"
+       ],
+       "additionalProperties": false
+      },
+      "description": "Toolpaths to change"
+     },
+     "add_toolpaths": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "type": {
+         "type": "string",
+         "description": "What to do with the shapes. vcarve suits lettering. rough3d and then finish3d carve reliefs",
+         "enum": [
+          "cut_out",
+          "pocket",
+          "vcarve",
+          "engrave",
+          "drill",
+          "flatten",
+          "rough3d",
+          "finish3d"
+         ]
+        },
+        "shapes": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "Ids or refs it follows"
+        },
+        "bit": {
+         "type": "string",
+         "description": "Id of a bit. Left out: Millfly's usual one"
+        },
+        "depth": {
+         "type": "number",
+         "description": "Below the top of the material, in mm. For vcarve it is the deepest allowed, and 0 means no limit"
+        },
+        "through": {
+         "type": "boolean",
+         "description": "Cut all the way through (cut_out, pocket, drill)"
+        },
+        "side": {
+         "type": "string",
+         "description": "Side of the outline for cut_out and engrave",
+         "enum": [
+          "outside",
+          "inside",
+          "on"
+         ]
+        },
+        "tabs": {
+         "type": "boolean",
+         "description": "Small bridges that hold a part being cut out"
+        },
+        "tab_count": {
+         "type": "integer",
+         "description": "Per outline"
+        },
+        "clear_with": {
+         "type": "string",
+         "description": "Id of a larger end mill that clears wide areas first (pocket, vcarve). Empty string: none"
+        },
+        "name": {
+         "type": "string",
+         "description": "Name shown in Millfly"
+        }
+       },
+       "required": [
+        "type",
+        "shapes"
+       ],
+       "additionalProperties": false
+      },
+      "description": "Toolpaths to add"
+     }
+    },
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Change the project",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "check_project",
+   "title": "Check the job",
+   "description": "Calculate the toolpaths and cut the whole job in the simulation. Reports fast moves through material, cuts into the machine bed, bits that are too short, a job larger than the machine, and shapes off the sheet, with the time and the bits in order. Use it after every change, and correct what it finds. It cannot see clamps, the zero point or which bit is really fitted.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "Check the job",
+    "readOnlyHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "preview_image",
+   "title": "See the result",
+   "description": "A picture from above of the material after the whole job, as the simulation cuts it. Darker is deeper and black is cut through. Look at it before telling the person that the job is ready.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "labels": {
+      "type": "boolean",
+      "description": "Also draw the outline and the id of each shape"
+     }
+    },
+    "additionalProperties": false
+   },
+   "annotations": {
+    "title": "See the result",
+    "readOnlyHint": true,
+    "openWorldHint": false
+   }
+  }
+ ]
+}

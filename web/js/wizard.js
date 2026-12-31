@@ -1,7 +1,7 @@
 // Guided start: wizards with a live preview, and the gallery of built-in designs.
-import { S, settings, saveSettings, matById, materialItems, blank, setDoc, add, addOp, snapshot, resetHistory, saveNow, commit, select, toolById, cutOf, withDoc, tryOut, modelOf, emit, loadClips } from './state.js';
+import { S, settings, saveSettings, matById, materialItems, setDoc, snapshot, resetHistory, saveNow, commit, select, toolById, cutOf, withDoc, tryOut, modelOf, emit, loadClips } from './state.js';
 import { CLIPS, solid, assetId } from './art/index.js';
-import { surfaceJob, shapeJob, holesJob, holesSize, holeBits, drills, sheetFor } from './jobs.js';
+import { designJob, surfaceJob, shapeJob, holesJob, holesSize, holeBits, drills, sheetFor } from './jobs.js';
 import { TEMPLATES, GROUPS, defaults, design } from './core/gallery.js';
 import { surface } from './core/relief.js';
 import { mat } from './core/geom.js';
@@ -193,11 +193,8 @@ export function wizards(app) { const d = dialog('What do you want to do?', wizar
 // ---------- templates ----------
 export async function useTemplate(tpl, values, app, first) {
   await Promise.all(tpl.fonts.map(loadFont)); if (tpl.clips) await loadClips(tpl.clips(values));
-  const prev = first ? null : snapshot(), r = design(tpl, values);
-  setDoc({ ...blank(), name: r.name, stock: r.stock });
-  const ids = r.objects.map((o) => add(o).id);
-  for (const [type, on, o] of r.ops) { const op = addOp(type, on.map((i) => ids[i])), t = op.tool; Object.assign(op, o); if (!settings.tools.some((q) => q.id === op.tool)) op.tool = t; }
-  app.sortOps(); S.op = null; resetHistory(prev); emit('select');
+  const prev = first ? null : snapshot();
+  setDoc(designJob(tpl, values)); S.op = null; resetHistory(prev); emit('select');
 }
 /** Small height maps, for the pictures of designs only. */
 const sketch = new Map(), fetchFor = async (t, v) => { await Promise.all(t.fonts.map(loadFont)); if (t.clips) for (const id of t.clips(v)) sketch.set(assetId(id), await solid(id, 220)); };

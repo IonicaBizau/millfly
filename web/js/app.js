@@ -1,5 +1,5 @@
 // Millfly: wires the canvas, panels, 3D playback, files and machine together.
-import { S, b64, on, emit, settings, saveSettings, toolById, blank, assets, selected, select, commit, undo, redo, canUndo, canRedo, setDoc, latest, add, selBox, serialize, deserialize, putAsset, saveNow, loadAutosave, resetHistory, snapshot, OPS, addOp, is3D, uid, jobBounds, origin, zShift, rebuild, modelSurface, changed, ensureFonts, objById, material } from './state.js';
+import { S, b64, on, emit, settings, saveSettings, toolById, blank, assets, selected, select, commit, undo, redo, canUndo, canRedo, setDoc, latest, add, selBox, serialize, deserialize, putAsset, saveNow, loadAutosave, resetHistory, snapshot, OPS, addOp, is3D, uid, jobBounds, origin, zShift, rebuild, modelSurface, changed, ensureFonts, objById, material, sortOps } from './state.js';
 import { worldPolys, worldContours, boxOf, pathObject, fitText, addFont, loadFont, hasFont } from './core/shapes.js';
 import { gallery, wizards, useTemplate, welcome } from './wizard.js';
 import { TEMPLATES } from './core/gallery.js';
@@ -21,6 +21,8 @@ import { clipartDialog } from './ui/clipart.js';
 import { bitsDialog } from './ui/bits.js';
 import { ask, donate } from './ui/donate.js';
 import { connectDialog } from './ui/connect.js';
+import { assistant } from './assistant.js';
+import { assistantDialog, picture } from './ui/assistant.js';
 import { initTest, testLive, testName } from './ui/test.js';
 import { initPanels, render, updateDRO, updateSim, TROUBLE, log, stateName } from './ui/panels.js';
 
@@ -100,9 +102,7 @@ app.align = (m) => {
   else s.forEach((o) => { const q = boxOf(o); if (m === 'l') o.x += b.x0 - q.x0; if (m === 'r') o.x += b.x1 - q.x1; if (m === 'c') o.x += (b.x0 + b.x1 - q.x0 - q.x1) / 2; if (m === 'b') o.y += b.y0 - q.y0; if (m === 't') o.y += b.y1 - q.y1; if (m === 'm') o.y += (b.y0 + b.y1 - q.y0 - q.y1) / 2; });
   commit();
 };
-// Parts must stay attached until everything else is done, so cutting out always goes last.
-const RANK = { surface: -1, rough3d: 0, finish3d: 1, pocket: 2, vcarve: 3, engrave: 4, drill: 5, profile: 6 };
-app.sortOps = () => { S.doc.ops = S.doc.ops.map((o, i) => [o, i]).sort((a, b) => RANK[a[0].type] - RANK[b[0].type] || a[1] - b[1]).map((q) => q[0]); };
+app.sortOps = sortOps;
 app.pickOp = (id) => { S.op = id; emit('op'); rail(); editor.draw(); };
 editor.onpick = (o) => { const op = S.doc.ops.find((p) => p.id === S.op); if (!op) { const f = S.doc.ops.find((p) => p.targets.includes(o.id)); if (f) app.pickOp(f.id); else toast('Choose a toolpath on the right first, or add one on the left'); return; } if (/3d$/.test(op.type) ? !is3D(o) : o.type === 'relief') { toast(/3d$/.test(op.type) ? 'This toolpath needs a 3D shape' : 'Use 3D toolpaths for 3D models'); return; } const i = op.targets.indexOf(o.id); if (i >= 0) op.targets.splice(i, 1); else op.targets.push(o.id); commit(); };
 app.suggest = () => {
@@ -212,7 +212,7 @@ app.machineSettings = () => {
 };
 app.menu = () => menu($('more'), [
   { icon: 'download', label: 'Export G-code', do: app.exportGcode, disabled: !S.result || !S.result.programs.length || !!S.external }, { icon: 'download', label: 'Export drawing as SVG', do: app.exportSVG, disabled: !S.doc.objects.length }, '-',
-  { icon: 'finish3d', label: 'Import a height map', hint: 'Picture, 16-bit PNG, PGM or terrain grid', do: () => app.importHeights() }, { icon: 'clipart', label: 'Clipart', do: () => app.clipart() }, { icon: 'wand', label: 'Wizards', do: () => app.wizards() }, { icon: 'bits', label: 'Your bits', do: app.toolLibrary }, { icon: 'settings', label: 'Machine', do: app.machineSettings }, { icon: settings.advanced ? 'check' : null, label: 'Advanced mode', hint: 'Shows every setting', do: () => { settings.advanced = !settings.advanced; saveSettings(); toast(settings.advanced ? 'Advanced mode is on' : 'Advanced mode is off'); } }, { icon: 'check', label: 'Test the machine', do: () => app.testMachine() }, '-',
+  { icon: 'finish3d', label: 'Import a height map', hint: 'Picture, 16-bit PNG, PGM or terrain grid', do: () => app.importHeights() }, { icon: 'clipart', label: 'Clipart', do: () => app.clipart() }, { icon: 'wand', label: 'Wizards', do: () => app.wizards() }, { icon: 'bits', label: 'Your bits', do: app.toolLibrary }, { icon: 'settings', label: 'Machine', do: app.machineSettings }, { icon: settings.advanced ? 'check' : null, label: 'Advanced mode', hint: 'Shows every setting', do: () => { settings.advanced = !settings.advanced; saveSettings(); toast(settings.advanced ? 'Advanced mode is on' : 'Advanced mode is off'); } }, { icon: 'check', label: 'Test the machine', do: () => app.testMachine() }, door && { icon: 'wand', label: 'AI apps', hint: 'Let ChatGPT or Claude prepare jobs', do: () => app.assistantDialog() }, '-',
   { icon: settings.units === 'mm' ? 'check' : null, label: 'Millimetres', do: () => { settings.units = 'mm'; saveSettings(); } }, { icon: settings.units === 'in' ? 'check' : null, label: 'Inches', do: () => { settings.units = 'in'; saveSettings(); } }, '-',
   ...[['auto', 'Match the system'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => ({ icon: settings.theme === k ? 'check' : null, label: l, do: () => { settings.theme = k; saveSettings(); theme(); } })), '-',
   ...[['auto', 'Automatic 3D detail'], ['low', 'Faster 3D'], ['high', 'Finer 3D']].map(([k, l]) => ({ icon: settings.quality === k ? 'check' : null, label: l, do: () => { settings.quality = k; saveSettings(); view.sim = null; resetSim(); target(); } })), '-',
@@ -485,6 +485,19 @@ addEventListener('drop', async (e) => { e.preventDefault(); document.body.classL
 addEventListener('beforeunload', (e) => { saveNow(); if (g.job) { e.preventDefault(); e.returnValue = ''; } });
 if (native) onNative((m) => { if (m.event === 'menu') { const a = { new: app.newDoc, open: app.open, import: app.importFile, save: app.save, export: app.exportGcode, undo, redo }[m.name]; if (a) a(); } if (m.event === 'file') { const u = Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)); openAny(new File([u], m.name)); } });
 
+// ---------- AI apps ----------
+/** The desktop apps let an AI app on this computer in through here; in a browser there is no way in. */
+const door = native ? (on) => callNative('assistant', { on }) : window.millflyDesktop ? (on) => window.millflyDesktop.assistant(on) : null;
+const helper = assistant({
+  importSVG, picture, changed: (t) => { toast(t, 'good', 6000); saveNow(); },
+  free: () => { // never change the job under someone's hands, or while the machine is involved
+    const no = g.job ? 'A job is running on the machine' : app.test.busy ? 'The machine is being tested' : g.connected && S.tab === 'machine' ? 'The person is setting up the machine' : document.querySelector('.veil:not([data-assistant])') ? 'A dialog is open in Millfly' : editor.drag || editor.pen || editor.node ? 'The person is drawing' : '';
+    if (no) throw new Error(`${no}, so the project cannot be changed now. Ask the person to finish that and go to the Design tab.`);
+  },
+});
+app.assistant = async (name, args) => JSON.stringify(!settings.assistant ? { error: true, text: 'AI apps are turned off in Millfly.' } : !app.ready ? { error: true, text: 'Millfly is still starting. Try again in a moment.' } : await helper(name, args));
+app.assistantDialog = () => assistantDialog(door);
+
 // ---------- examples ----------
 const example = (id) => () => useTemplate(TEMPLATES.find((t) => t.id === id), {}, app, true), signDoc = example('sign'), domeDoc = example('dish');
 app.examples = { signDoc, domeDoc }; app.saveNow = saveNow; app.rebuild = rebuild; app.S = S; app.openAny = openAny; app.assets = assets; app.ensureFonts = ensureFonts; app.RT = RT;
@@ -497,5 +510,6 @@ initPanels($('panel'), app); layout(); pill(); hist();
   hist(); editor.fit(); document.body.classList.add('ready'); app.ready = true;
   if (!settings.seen && !saved) welcome(app);
   if (native) callNative('ready');
+  if (door && settings.assistant) door(true).catch((e) => toast('AI apps cannot connect: ' + e.message, 'bad'));
 })();
 if (!native && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

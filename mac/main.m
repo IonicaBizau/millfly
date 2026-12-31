@@ -11,6 +11,10 @@
 #import <sys/ioctl.h>
 #import <termios.h>
 #import <fcntl.h>
+#import <JavaScriptCore/JavaScriptCore.h>
+#import <sys/socket.h>
+#import <sys/un.h>
+#import <sys/stat.h>
 
 // ---------- serial port ----------
 @interface Port : NSObject
@@ -124,6 +128,121 @@ static NSArray *listPorts(void) {
 - (void)webView:(WKWebView *)v stopURLSchemeTask:(id<WKURLSchemeTask>)task {}
 @end
 
+// ---------- AI apps ----------
+// An AI app starts this program with --mcp. That copy has no window: it speaks MCP on stdin and stdout, and passes each tool call
+// to the open Millfly through a socket that only this user can reach. One line of JSON each way for every call.
+static NSString *socketPath(void) {
+  NSString *dir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:[NSBundle mainBundle].bundleIdentifier ?: @"millfly"];
+  [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:@{ NSFilePosixPermissions: @0700 } error:nil];
+  return [dir stringByAppendingPathComponent:@"ai.sock"];
+}
+static BOOL address(struct sockaddr_un *a) {
+  const char *p = socketPath().fileSystemRepresentation;
+  memset(a, 0, sizeof *a); a->sun_family = AF_UNIX;
+  return strlcpy(a->sun_path, p, sizeof a->sun_path) < sizeof a->sun_path;
+}
+static NSData *readLine(int fd, NSUInteger most) {
+  NSMutableData *d = [NSMutableData data];
+  char buf[65536];
+  while (d.length < most) {
+    ssize_t n = read(fd, buf, sizeof buf);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) return nil;
+    char *end = memchr(buf, '\n', (size_t)n);
+    [d appendBytes:buf length:end ? (NSUInteger)(end - buf) : (NSUInteger)n];
+    if (end) return d;
+  }
+  return nil;
+}
+static BOOL writeLine(int fd, NSData *data) {
+  NSMutableData *d = [data mutableCopy];
+  [d appendBytes:"\n" length:1];
+  const char *p = d.bytes;
+  size_t left = d.length;
+  while (left) { ssize_t n = write(fd, p, left); if (n > 0) { p += n; left -= (size_t)n; } else if (errno != EINTR) return NO; }
+  return YES;
+}
+/// The open Millfly's side: waits for tool calls.
+@interface Door : NSObject
+@property (copy) void (^onCall)(NSDictionary *call, void (^done)(NSString *json));
+@end
+@implementation Door { dispatch_source_t _accept; }
+- (NSString *)open {
+  if (_accept) return nil;
+  struct sockaddr_un a;
+  if (!address(&a)) return @"The path of your home folder is too long.";
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  unlink(a.sun_path);
+  if (fd < 0 || bind(fd, (struct sockaddr *)&a, sizeof a) || chmod(a.sun_path, 0600) || listen(fd, 8)) { if (fd >= 0) close(fd); return @"The connection could not be prepared."; }
+  fcntl(fd, F_SETFL, O_NONBLOCK);
+  _accept = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, dispatch_get_main_queue());
+  __weak Door *me = self;
+  dispatch_source_set_event_handler(_accept, ^{ int c = accept(fd, NULL, NULL); if (c >= 0) [me serve:c]; });
+  dispatch_source_set_cancel_handler(_accept, ^{ close(fd); });
+  dispatch_resume(_accept);
+  return nil;
+}
+- (void)serve:(int)c {
+  uid_t uid; gid_t gid; int on = 1;
+  struct timeval wait = { 10, 0 };
+  fcntl(c, F_SETFL, 0);
+  setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+  setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+  if (getpeereid(c, &uid, &gid) || uid != geteuid()) { close(c); return; }
+  dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+  dispatch_async(q, ^{
+    NSData *d = readLine(c, 8 << 20);
+    NSDictionary *call = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    if (![call isKindOfClass:NSDictionary.class] || ![call[@"name"] isKindOfClass:NSString.class] || ![call[@"args"] isKindOfClass:NSDictionary.class]) { close(c); return; }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (!self.onCall) { close(c); return; }
+      self.onCall(call, ^(NSString *json) { dispatch_async(q, ^{ if (json) writeLine(c, [json dataUsingEncoding:NSUTF8StringEncoding]); close(c); }); });
+    });
+  });
+}
+- (void)close { if (!_accept) return; dispatch_source_cancel(_accept); _accept = nil; unlink(socketPath().fileSystemRepresentation); }
+@end
+/// The AI app's side. The protocol itself is in web/mcp/server.cjs.
+static int serveMCP(void) {
+  NSURL *dir = [[NSBundle mainBundle].resourceURL URLByAppendingPathComponent:@"web/mcp"];
+  NSString *code = [NSString stringWithContentsOfURL:[dir URLByAppendingPathComponent:@"server.cjs"] encoding:NSUTF8StringEncoding error:nil], *tools = [NSString stringWithContentsOfURL:[dir URLByAppendingPathComponent:@"tools.json"] encoding:NSUTF8StringEncoding error:nil];
+  JSContext *js = [JSContext new];
+  js.exceptionHandler = ^(JSContext *c, JSValue *e) { fprintf(stderr, "Millfly: %s\n", e.toString.UTF8String); };
+  [js evaluateScript:code];
+  __block int open = 0;
+  __block BOOL ended = NO;
+  void (^leave)(void) = ^{ if (ended && !open) exit(0); };
+  void (^ask)(NSString *, NSDictionary *, JSValue *) = ^(NSString *name, NSDictionary *args, JSValue *done) {
+    NSData *call = [NSJSONSerialization dataWithJSONObject:@{ @"name": name, @"args": [args isKindOfClass:NSDictionary.class] ? args : @{} } options:0 error:nil];
+    open++;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      struct sockaddr_un a;
+      int fd = socket(AF_UNIX, SOCK_STREAM, 0), on = 1;
+      setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+      NSData *d = address(&a) && !connect(fd, (struct sockaddr *)&a, sizeof a) && writeLine(fd, call) ? readLine(fd, 64 << 20) : nil;
+      close(fd);
+      id r = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+      dispatch_async(dispatch_get_main_queue(), ^{ [done callWithArguments:@[ r ?: NSNull.null ]]; open--; leave(); });
+    });
+  };
+  void (^out)(NSString *) = ^(NSString *s) { if (!writeLine(STDOUT_FILENO, [s dataUsingEncoding:NSUTF8StringEncoding])) exit(0); };
+  JSValue *info = [js[@"JSON"] invokeMethod:@"parse" withArguments:@[ tools ?: @"{}" ]];
+  JSValue *take = [js[@"millflyServer"] callWithArguments:@[ info, [NSBundle mainBundle].infoDictionary[@"CFBundleShortVersionString"] ?: @"", ask, out ]];
+  if (!code || !tools || !take || take.isUndefined) { fprintf(stderr, "Millfly: files are missing from the app\n"); return 1; }
+  signal(SIGPIPE, SIG_IGN);
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    char *line = NULL;
+    size_t room = 0;
+    ssize_t n;
+    while ((n = getline(&line, &room, stdin)) > 0) {
+      NSString *s = [[NSString alloc] initWithBytes:line length:(NSUInteger)n encoding:NSUTF8StringEncoding] ?: @"?";
+      dispatch_async(dispatch_get_main_queue(), ^{ [take callWithArguments:@[ s ]]; });
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{ ended = YES; leave(); });
+  });
+  dispatch_main();
+}
+
 // ---------- app ----------
 @interface App : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, UNUserNotificationCenterDelegate>
 @end
@@ -132,6 +251,7 @@ static NSArray *listPorts(void) {
   WKWebView *_web;
   NSMutableDictionary<NSString *, Port *> *_ports;
   id<NSObject> _awake;
+  Door *_door;
   BOOL _ready;
   NSMutableArray<NSURL *> *_pending;
 }
@@ -180,7 +300,7 @@ static NSArray *listPorts(void) {
     if ([q runModal] == NSAlertFirstButtonReturn) return NSTerminateCancel;
   }
   __block BOOL done = NO;
-  void (^finish)(void) = ^{ if (done) return; done = YES; for (Port *p in self->_ports.allValues) [p close]; [NSApp replyToApplicationShouldTerminate:YES]; };
+  void (^finish)(void) = ^{ if (done) return; done = YES; [self->_door close]; for (Port *p in self->_ports.allValues) [p close]; [NSApp replyToApplicationShouldTerminate:YES]; };
   [_web callAsyncJavaScript:@"if (window.millfly && millfly.saveNow) await millfly.saveNow()" arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) { finish(); }];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), finish);
   return NSTerminateLater;
@@ -220,6 +340,15 @@ static NSArray *listPorts(void) {
     if (on && !_awake) _awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleDisplaySleepDisabled | NSActivityLatencyCritical reason:@"Cutting"];
     if (!on && _awake) { [NSProcessInfo.processInfo endActivity:_awake]; _awake = nil; }
     [self reply:i result:@YES error:nil];
+  } else if ([cmd isEqualToString:@"assistant"]) {
+    if (!_door) {
+      _door = [Door new];
+      __weak App *me = self;
+      _door.onCall = ^(NSDictionary *call, void (^done)(NSString *)) { [me assist:call done:done]; };
+    }
+    NSString *e = nil, *exe = [NSBundle mainBundle].executablePath;
+    if ([m[@"on"] boolValue]) e = [_door open]; else [_door close];
+    [self reply:i result:@{ @"command": exe, @"args": @[ @"--mcp" ], @"env": @{}, @"moved": @([exe containsString:@"/AppTranslocation/"]) } error:e];
   } else if ([cmd isEqualToString:@"allowNotify"]) {
     [UNUserNotificationCenter.currentNotificationCenter requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL ok, NSError *e) { [self reply:i result:@(ok) error:e.localizedDescription]; }];
   } else if ([cmd isEqualToString:@"notify"]) { // the Dock icon bounces until the app is opened, even if notifications are off
@@ -241,6 +370,15 @@ static NSArray *listPorts(void) {
     }];
   } else if ([cmd isEqualToString:@"ready"]) { _ready = YES; [self reply:i result:@YES error:nil]; for (NSURL *f in _pending) [self openFile:f]; [_pending removeAllObjects]; [self runTest]; }
   else [self reply:i result:nil error:@"Unknown request"];
+}
+
+/// A tool call from an AI app. The page decides what is allowed; the window may be hidden meanwhile, so no App Nap.
+- (void)assist:(NSDictionary *)call done:(void (^)(NSString *))done {
+  id<NSObject> busy = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep reason:@"Working for an AI app"];
+  [_web callAsyncJavaScript:@"return window.millfly && millfly.assistant ? await millfly.assistant(name, args) : null" arguments:@{ @"name": call[@"name"], @"args": call[@"args"] } inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) {
+    [NSProcessInfo.processInfo endActivity:busy];
+    done([r isKindOfClass:NSString.class] ? r : @"{\"error\":true,\"text\":\"Millfly could not do this. Try again in a moment.\"}");
+  }];
 }
 
 /// Development only: MILLFLY_TEST=script.js runs it in the page, prints the result, saves a picture and quits.
@@ -312,8 +450,9 @@ static NSArray *listPorts(void) {
 }
 @end
 
-int main(void) {
+int main(int argc, char **argv) {
   @autoreleasepool {
+    if (argc > 1 && !strcmp(argv[1], "--mcp")) return serveMCP();
     NSApplication *a = NSApplication.sharedApplication;
     static App *d;
     d = [App new];

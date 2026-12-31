@@ -7,7 +7,7 @@ APP=dist/Millfly.app
 rm -rf "$APP" dist/Millfly-Mac.zip
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 clang -fobjc-arc -Os -Wall -arch x86_64 -arch arm64 -mmacosx-version-min=11.0 mac/main.m \
-  -framework Cocoa -framework WebKit -framework IOKit -framework UniformTypeIdentifiers -framework UserNotifications -o "$APP/Contents/MacOS/Millfly"
+  -framework Cocoa -framework WebKit -framework IOKit -framework UniformTypeIdentifiers -framework UserNotifications -framework JavaScriptCore -o "$APP/Contents/MacOS/Millfly"
 cp -R web "$APP/Contents/Resources/web"
 rm -f "$APP/Contents/Resources/web/sw.js" "$APP/Contents/Resources/web/.nojekyll"
 cp mac/icon.icns "$APP/Contents/Resources/icon.icns"
